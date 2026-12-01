@@ -1,6 +1,7 @@
-from functools import lru_cache
 import os
+from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
 from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -40,7 +41,7 @@ class Settings(BaseSettings):
         "https://moneytrack-frontend-bujt.onrender.com"
     )
     allowed_origins: str | None = None
-    cors_origin_regex: str | None = r"^https:\/\/moneytrack-frontend.*\.onrender\.com$"
+    cors_origin_regex: str | None = r"^https:\/\/moneytrack-frontend(-[a-z0-9]{4})?\.onrender\.com$"
 
     # Optional: mount the built frontend from frontend/dist when present.
     serve_frontend: bool = True
@@ -69,10 +70,15 @@ class Settings(BaseSettings):
     keep_alive_url: str | None = None
 
     # Authentication and security configuration
+    auth_provider: str = "local"  # 'local' (active default) or 'firebase' (future opt-in)
+    firebase_project_id: str | None = None
     secret_key: str = ""
     access_token_expire_minutes: int = 60 * 24 * 30  # 30 days
     auth_required: bool = True
     allow_registration: bool = True
+    # Temporary demo/dummy login toggle until Firebase Auth is integrated.
+    # Set ALLOW_DUMMY_LOGIN=false in production once Firebase Auth is live.
+    allow_dummy_login: bool = True
 
     # SQL performance profiling (development-only, disabled by default in production)
     sql_profiling_enabled: bool = False
@@ -118,6 +124,8 @@ class Settings(BaseSettings):
         stripped_key = (self.secret_key or "").strip()
 
         if is_production_env:
+            self.allow_dummy_login = False
+            self.keep_alive_enabled = False
             if not stripped_key or len(stripped_key) < 32 or stripped_key.lower() in known_placeholders:
                 raise ValueError(
                     "CRITICAL SECURITY CONFIGURATION ERROR: A strong, cryptographically secure SECRET_KEY "
@@ -154,7 +162,7 @@ class Settings(BaseSettings):
         return "neon.tech" in self.database_url.lower()
 
     @property
-    def database_provider(self) -> str:
+    def database_provider(self) -> Literal["neon", "postgresql", "sqlite", "unknown"]:
         if self.is_sqlite:
             return "sqlite"
         if self.is_neon:
@@ -162,7 +170,7 @@ class Settings(BaseSettings):
         return "postgresql"
 
     @property
-    def database_dialect(self) -> str:
+    def database_dialect(self) -> Literal["postgresql", "sqlite", "unknown"]:
         return "sqlite" if self.is_sqlite else "postgresql"
 
     @property

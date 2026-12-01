@@ -29,6 +29,7 @@ import { useApiQuery } from '@/hooks/useApiQuery'
 import { useTypeLearnings } from '@/hooks/useTypeLearnings'
 import { useDataRefresh } from '@/providers/RefreshProvider'
 import { useToast } from '@/providers/ToastProvider'
+import { notifyConfirmedLedgerMutation } from '@/utils/walletEvents'
 import type {
   Category,
   Expense,
@@ -257,7 +258,11 @@ export function ExpenseForm({
       expense_date: expense?.expense_date ?? (scannedReceipt?.expense_date ?? todayIST()),
       note: expense?.note ?? (scannedReceipt?.note ?? prefill?.note ?? ''),
       payment_method: normalizePaymentMethod(
-        expense?.payment_method ?? (scannedReceipt?.payment_method ?? prefill?.payment_method ?? ''),
+        expense?.payment_method ??
+          scannedReceipt?.payment_method ??
+          prefill?.payment_method ??
+          (!isEditing ? quickPrefs?.paymentMethod : '') ??
+          '',
       ),
       merchant: expense?.merchant ?? (scannedReceipt?.merchant ?? prefill?.merchant ?? ''),
     },
@@ -470,7 +475,6 @@ export function ExpenseForm({
     if (now - lastSubmitTimeRef.current < 2000) {
       return
     }
-    lastSubmitTimeRef.current = now
 
     const amountPaise = parseRupeesToPaise(values.amount)
     if (!amountPaise || amountPaise <= 0) {
@@ -482,6 +486,7 @@ export function ExpenseForm({
       setFormError('Please select an expense type.')
       return
     }
+    lastSubmitTimeRef.current = now
     setFormError(null)
 
     const payload = {
@@ -497,9 +502,11 @@ export function ExpenseForm({
     try {
       if (expense) {
         await api.updateExpense(expense.id, payload)
+        notifyConfirmedLedgerMutation('edit')
         showToast({ title: 'Expense updated', description: 'Your dashboard has been refreshed.' })
       } else {
         await api.createExpense(payload)
+        notifyConfirmedLedgerMutation('expense')
         showToast({ title: 'Expense saved', description: 'Your dashboard has been refreshed.' })
       }
       invalidate()
@@ -534,6 +541,7 @@ export function ExpenseForm({
         onClose()
         return
       }
+      lastSubmitTimeRef.current = 0
       const message =
         error instanceof ApiError
           ? error.message
@@ -608,6 +616,7 @@ export function ExpenseForm({
     setDeleting(true)
     try {
       await api.deleteExpense(expense.id)
+      notifyConfirmedLedgerMutation('delete')
       showToast({ title: 'Expense deleted', description: 'The transaction was removed.' })
       invalidate()
       setDeleteOpen(false)
@@ -706,7 +715,7 @@ export function ExpenseForm({
                   </div>
                   <div>
                     <h3 className="text-sm font-semibold text-ink">Receipt data extracted</h3>
-                    <p className="text-[10px] text-muted uppercase tracking-wider">
+                    <p className="text-xs text-muted">
                       Review before saving
                     </p>
                   </div>
@@ -718,7 +727,7 @@ export function ExpenseForm({
                     )
                     return <Badge tone={badge.tone}>{badge.label}</Badge>
                   })()}
-                  <span className="flex items-center gap-1 text-[10px] font-medium text-muted uppercase tracking-wider">
+                  <span className="flex items-center gap-1 text-xs font-medium text-muted">
                     <Clock className="h-3 w-3" aria-hidden />
                     {scanMethodLabel(scannedReceipt.scan_method)}
                   </span>
@@ -745,7 +754,7 @@ export function ExpenseForm({
               {/* Financial breakdown */}
               {(scannedReceipt.subtotal_paise || scannedReceipt.tax_paise || scannedReceipt.amount_paise) && (
                 <div className="rounded-xl border border-line bg-elevated p-4">
-                  <p className="text-[10px] font-medium uppercase tracking-wider mb-3">
+                  <p className="mb-3 text-xs font-medium text-muted">
                     Amount breakdown
                   </p>
                   <div className="grid gap-3 sm:grid-cols-3">
@@ -767,10 +776,10 @@ export function ExpenseForm({
                     ) : null}
                     {scannedReceipt.amount_paise ? (
                       <div className="rounded-lg border-2 border-primary/30 bg-primary-soft p-3">
-                        <span className="text-[10px] font-bold text-primary block uppercase tracking-wider">
+                        <span className="block text-xs font-medium text-primary">
                           Payable
                         </span>
-                        <span className="text-base font-bold text-primary">
+                        <span className="text-base font-medium text-primary tabular-nums">
                           {formatINR(scannedReceipt.amount_paise)}
                         </span>
                       </div>
@@ -1020,11 +1029,7 @@ export function ExpenseForm({
             <Select id="payment-method" {...register('payment_method')}>
               <option value="">Not specified</option>
               {PAYMENT_METHOD_OPTIONS.map((method) => (
-                <option
-                  key={method}
-                  value={method}
-                  {...(quickPrefs?.paymentMethod === method && { selected: true })}
-                >
+                <option key={method} value={method}>
                   {method}
                 </option>
               ))}

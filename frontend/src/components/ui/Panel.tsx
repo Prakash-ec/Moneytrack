@@ -26,12 +26,12 @@ export function PanelHeader({ title, description, action, className }: PanelHead
   return (
     <div
       className={cn(
-        'flex min-h-[56px] items-center justify-between gap-4 border-b border-border px-5 py-3.5',
+        'flex min-h-[56px] items-center justify-between gap-4 border-b border-border px-5 py-4',
         className,
       )}
     >
       <div className="min-w-0">
-        <h2 className="text-[14px] font-semibold leading-tight text-text">{title}</h2>
+        <h2 className="text-[14px] font-medium leading-tight text-text">{title}</h2>
         {description ? (
           <p className="mt-0.5 text-[12px] leading-5 text-muted">{description}</p>
         ) : null}

@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, type ReactNode } from 'react'
+import { MotionConfig } from 'motion/react'
 import { BrowserRouter, Navigate, Route, Routes, useNavigate } from 'react-router-dom'
 
 import { ErrorBoundary } from '@/components/ErrorBoundary'
@@ -52,6 +53,9 @@ const IncomePage = lazy(() =>
 )
 const BankAccountsPage = lazy(() =>
   import('@/pages/BankAccountsPage').then((module) => ({ default: module.BankAccountsPage })),
+)
+const BudgetsPage = lazy(() =>
+  import('@/pages/BudgetsPage').then((module) => ({ default: module.BudgetsPage })),
 )
 const TransfersPage = lazy(() =>
   import('@/pages/TransfersPage').then((module) => ({ default: module.TransfersPage })),
@@ -136,8 +140,9 @@ function ProtectedRoute({ children }: { children: ReactNode }) {
 
 export default function App() {
   return (
-    <ErrorBoundary>
-      <ThemeProvider>
+    <MotionConfig reducedMotion="user">
+      <ErrorBoundary>
+        <ThemeProvider>
         <ToastProvider>
           <AuthProvider>
             <RefreshProvider>
@@ -201,6 +206,14 @@ export default function App() {
                       element={
                         <Page>
                           <IncomePage />
+                        </Page>
+                      }
+                    />
+                    <Route
+                      path="/budgets"
+                      element={
+                        <Page>
+                          <BudgetsPage />
                         </Page>
                       }
                     />
@@ -325,6 +338,7 @@ export default function App() {
         </AuthProvider>
       </ToastProvider>
       </ThemeProvider>
-    </ErrorBoundary>
+      </ErrorBoundary>
+    </MotionConfig>
   )
 }

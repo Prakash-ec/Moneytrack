@@ -107,3 +107,65 @@ def test_registration_policy_and_system_types(monkeypatch):
             register_user(
                 db, UserCreate(email="attacker@example.com", password="AttackerPassword123!")
             )
+
+
+def test_dummy_login_endpoint_and_toggle(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from app.api.deps import get_current_user
+    from app.core.config import get_settings
+    from app.db.session import get_db
+    from app.main import app
+
+    url = f"sqlite:///{(tmp_path / 'dummy-auth.db').as_posix()}"
+    engine = create_engine(url, connect_args={"check_same_thread": False})
+    Base.metadata.create_all(engine)
+    TestingSessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+
+    def override_get_db():
+        db = TestingSessionLocal()
+        try:
+            yield db
+        finally:
+            db.close()
+
+    app.dependency_overrides[get_db] = override_get_db
+    if get_current_user in app.dependency_overrides:
+        del app.dependency_overrides[get_current_user]
+
+    try:
+        with TestClient(app) as client:
+            # 1. Setup status advertises allow_dummy_login=True by default
+            status_resp = client.get("/api/auth/setup-status")
+            assert status_resp.status_code == 200
+            assert status_resp.json()["allow_dummy_login"] is True
+
+            # 2. Dummy login creates demo user and returns valid JWT
+            resp1 = client.post("/api/auth/dummy-login", json={"full_name": "Dharani Demo"})
+            assert resp1.status_code == 200, resp1.text
+            data1 = resp1.json()
+            assert data1["user"]["email"] == "demo@moneytrack.dev"
+            assert data1["user"]["full_name"] == "Dharani Demo"
+            token1 = data1["access_token"]
+
+            # 3. Token works on /api/auth/me
+            me_resp = client.get("/api/auth/me", headers={"Authorization": f"Bearer {token1}"})
+            assert me_resp.status_code == 200
+            assert me_resp.json()["email"] == "demo@moneytrack.dev"
+
+            # 4. Subsequent dummy login reuses the same demo user id without creating duplicates
+            resp2 = client.post("/api/auth/dummy-login")
+            assert resp2.status_code == 200
+            assert resp2.json()["user"]["id"] == data1["user"]["id"]
+
+            # 5. Disabling allow_dummy_login rejects /api/auth/dummy-login with 403
+            monkeypatch.setattr(get_settings(), "allow_dummy_login", False)
+            status_off = client.get("/api/auth/setup-status")
+            assert status_off.status_code == 200
+            assert status_off.json()["allow_dummy_login"] is False
+
+            disabled_resp = client.post("/api/auth/dummy-login")
+            assert disabled_resp.status_code == 403
+    finally:
+        app.dependency_overrides.clear()
+        engine.dispose()

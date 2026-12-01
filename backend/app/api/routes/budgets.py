@@ -1,11 +1,10 @@
-import datetime
 from datetime import date
-from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
+from app.core.time import today_ist
 from app.db.session import get_db
 from app.models.user import User
 from app.schemas.budget import (
@@ -15,11 +14,11 @@ from app.schemas.budget import (
     CategoryBudgetRead,
 )
 from app.services.budgets import (
-    calculate_category_spending,
-    calculate_monthly_spending,
+    build_budget_summary,
     create_category_budget,
     create_monthly_budget,
     delete_category_budget,
+    delete_monthly_budget,
     get_category_budget,
     get_monthly_budget,
     list_category_budgets,
@@ -28,16 +27,19 @@ from app.services.budgets import (
 router = APIRouter(prefix="/budgets", tags=["Budgets"])
 
 
+def _resolve_month(month: date | None) -> date:
+    d = month or today_ist()
+    return date(d.year, d.month, 1)
+
+
 @router.get("", response_model=BudgetRead, summary="Get monthly overall budget")
 def get_monthly_budget_endpoint(
     month: date | None = Query(default=None, description="Month to retrieve budget for (defaults to current month)"),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> BudgetRead:
-    if month is None:
-        today = datetime.date.today()
-        month = date(today.year, today.month, 1)
-    budget = get_monthly_budget(db, month, user_id=current_user.id)
+    resolved = _resolve_month(month)
+    budget = get_monthly_budget(db, resolved, user_id=current_user.id)
     if budget is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -55,6 +57,20 @@ def create_monthly_budget_endpoint(
     return create_monthly_budget(db, payload, user_id=current_user.id)
 
 
+@router.delete("", status_code=status.HTTP_204_NO_CONTENT, summary="Delete monthly overall budget")
+def delete_monthly_budget_endpoint(
+    month: date | None = Query(default=None, description="Month to delete budget for (defaults to current month)"),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> None:
+    resolved = _resolve_month(month)
+    if not delete_monthly_budget(db, resolved, user_id=current_user.id):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No monthly budget set for this period.",
+        )
+
+
 @router.get("/category/{category}", response_model=CategoryBudgetRead, summary="Get category budget")
 def get_category_budget_endpoint(
     category: str,
@@ -62,10 +78,8 @@ def get_category_budget_endpoint(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> CategoryBudgetRead:
-    if month is None:
-        today = datetime.date.today()
-        month = date(today.year, today.month, 1)
-    budget = get_category_budget(db, category, month, user_id=current_user.id)
+    resolved = _resolve_month(month)
+    budget = get_category_budget(db, category, resolved, user_id=current_user.id)
     if budget is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -90,10 +104,8 @@ def delete_category_budget_endpoint(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> None:
-    if month is None:
-        today = datetime.date.today()
-        month = date(today.year, today.month, 1)
-    success = delete_category_budget(db, category, month, user_id=current_user.id)
+    resolved = _resolve_month(month)
+    success = delete_category_budget(db, category, resolved, user_id=current_user.id)
     if not success:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -107,10 +119,8 @@ def list_category_budgets_endpoint(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> list[CategoryBudgetRead]:
-    if month is None:
-        today = datetime.date.today()
-        month = date(today.year, today.month, 1)
-    return list_category_budgets(db, month, user_id=current_user.id)
+    resolved = _resolve_month(month)
+    return list_category_budgets(db, resolved, user_id=current_user.id)
 
 
 @router.get("/summary", summary="Get budget summary for a month")
@@ -119,33 +129,5 @@ def get_budget_summary(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> dict:
-    if month is None:
-        today = datetime.date.today()
-        month = date(today.year, today.month, 1)
-    budget = get_monthly_budget(db, month, user_id=current_user.id)
-    spending = calculate_monthly_spending(db, month, user_id=current_user.id)
-    if budget:
-        remaining = budget.amount_paise - spending["total_paise"]
-        percentage = (spending["total_paise"] / budget.amount_paise) * 100 if budget.amount_paise > 0 else 0
-    else:
-        remaining = None
-        percentage = None
-    category_budgets = list_category_budgets(db, month, user_id=current_user.id)
-    category_spending = {}
-    for cb in category_budgets:
-        cs = calculate_category_spending(db, cb.category, month, user_id=current_user.id)
-        category_spending[cb.category] = {
-            "budget_paise": cb.amount_paise,
-            "spent_paise": cs["total_paise"],
-            "remaining_paise": cb.amount_paise - cs["total_paise"],
-            "percentage_used": (cs["total_paise"] / cb.amount_paise) * 100 if cb.amount_paise > 0 else 0,
-            "transaction_count": cs["transaction_count"],
-        }
-    return {
-        "budget": BudgetRead.model_validate(budget) if budget else None,
-        "spent": spending["total_paise"],
-        "remaining": remaining,
-        "percentage_used": round(percentage, 1) if percentage is not None else None,
-        "transaction_count": spending["transaction_count"],
-        "category_breakdown": category_spending,
-    }
+    resolved = _resolve_month(month)
+    return build_budget_summary(db, resolved, user_id=current_user.id)

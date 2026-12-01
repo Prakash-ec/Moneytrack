@@ -1,5 +1,6 @@
 import { Pencil, Trash2 } from 'lucide-react'
 
+import { StaggerGroup, StaggerItem } from '@/components/ui/motion'
 import { Badge } from '@/components/ui/Badge'
 import { TypeIcon } from '@/components/TypeIcon'
 import type { Expense } from '@/types/api'
@@ -14,14 +15,14 @@ interface TransactionListProps {
 
 export function TransactionList({ expenses, onEdit, onDelete }: TransactionListProps) {
   return (
-    <div className="divide-y divide-line">
+    <StaggerGroup staggerSeconds={0.025} className="divide-y divide-line">
       {expenses.map((expense) => {
         const meta = [formatDate(expense.expense_date), expense.payment_method, expense.merchant]
           .filter(Boolean)
           .join(' · ')
 
         return (
-          <div
+          <StaggerItem
             key={expense.id}
             className="flex items-start gap-2 px-3 py-3.5 transition hover:bg-elevated/50 sm:gap-3 sm:px-5"
           >
@@ -44,7 +45,7 @@ export function TransactionList({ expenses, onEdit, onDelete }: TransactionListP
                 </span>
                 <span className="mt-0.5 block truncate text-xs text-muted">{meta}</span>
                 {expense.note ? (
-                  <span className="mt-0.5 block truncate text-xs italic text-subtle">
+                  <span className="mt-0.5 block truncate text-xs text-muted">
                     {expense.note}
                   </span>
                 ) : null}
@@ -75,7 +76,7 @@ export function TransactionList({ expenses, onEdit, onDelete }: TransactionListP
                   <button
                     type="button"
                     onClick={() => onDelete(expense)}
-                    className="rounded-lg p-2 text-subtle transition hover:bg-danger/10 hover:text-danger"
+                    className="rounded-lg p-2 text-subtle transition hover:bg-danger/10 hover:text-danger active:scale-95"
                     aria-label={`Delete ${expense.expense_type.name} expense`}
                   >
                     <Trash2 className="h-4 w-4" aria-hidden />
@@ -83,9 +84,9 @@ export function TransactionList({ expenses, onEdit, onDelete }: TransactionListP
                 ) : null}
               </div>
             ) : null}
-          </div>
+          </StaggerItem>
         )
       })}
-    </div>
+    </StaggerGroup>
   )
 }

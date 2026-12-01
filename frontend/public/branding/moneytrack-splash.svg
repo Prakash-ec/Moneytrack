@@ -1,59 +1,18 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 1200" width="800" height="1200" fill="none" aria-label="MoneyTrack Splash Screen">
-
-  <!-- Deep Obsidian Canvas -->
-  <rect width="800" height="1200" fill="#0B0F19" />
-  
-  <!-- Subtle Ambient Glow in center -->
-  <circle cx="400" cy="500" r="380" fill="none" />
-
-  <!-- Centered Branding Lockup -->
-  <g transform="translate(290, 380)">
-    <!-- 220x220 Squircle Icon -->
-    <rect width="220" height="220" rx="52" fill="#0B0F19" stroke="#232B3B" stroke-width="2.5" />
-    
-    <!-- Tracking Orbit -->
+  <rect width="800" height="1200" fill="#141415" />
+  <g transform="translate(290, 420)">
+    <rect width="220" height="220" rx="52" fill="#19191B" stroke="#EDEDED" stroke-opacity="0.12" stroke-width="2.5" />
     <path
-      d="M 58 162 A 76 76 0 1 1 170 154"
-      stroke="#36B889"
-      stroke-width="6.5"
+      d="M 58 154 V 88 C 58 76 68 68 78 68 C 86 68 92 72 96 78 L 110 98 L 124 78 C 128 72 134 68 142 68 C 152 68 162 76 162 88 V 154"
+      stroke="#EDEDED"
+      stroke-width="15"
       stroke-linecap="round"
-      opacity="0.9"
+      stroke-linejoin="round"
     />
-    <circle cx="170" cy="154" r="5" fill="#10B981" />
-
-    <!-- M Symbol -->
-    <!-- Left Pillar -->
-    <path
-      d="M 68 152 V 90 C 68 79 77 70 88 70 C 94.5 70 100 73 104 78 L 114 91 L 99 110 L 89 95 C 86.5 91.5 81.5 93 81.5 97 V 152 Z"
-      fill="#36B889"
-    />
-
-    <!-- Right Growth Vector Arrow -->
-    <path
-      d="M 104 103 L 114 91 L 124 103 L 146 74 C 150 69 156 66 163 66 L 186 51 V 86 L 148 86 L 165 77 C 160 74 154 75 150 80 L 123 115 V 152 H 110 V 119 Z"
-      fill="#16845B"
-    />
-
-    <!-- Core Sensor -->
-    <circle cx="110" cy="105" r="6" fill="#38BDF8" />
-    <circle cx="110" cy="105" r="2.5" fill="#FFFFFF" />
+    <circle cx="162" cy="68" r="10" fill="#4CC38A" />
   </g>
-
-  <!-- Typography below the Icon -->
-  <g transform="translate(400, 680)">
-    <text text-anchor="middle" font-family="'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif" font-weight="700" font-size="44" letter-spacing="-0.03em" fill="#F8FAFC">
-      Money<tspan fill="#6366F1">Track</tspan>
-    </text>
-    
-    <text y="42" text-anchor="middle" font-family="'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif" font-weight="500" font-size="14" letter-spacing="0.28em" fill="#94A3B8" opacity="0.85">
-      YOUR MONEY. YOUR CONTROL.
-    </text>
-  </g>
-
-  <!-- Bottom Security Badge -->
-  <g transform="translate(400, 1110)" opacity="0.6">
-    <text text-anchor="middle" font-family="'Inter', -apple-system, sans-serif" font-weight="500" font-size="11" letter-spacing="0.12em" fill="#64748B">
-      PRIVATE &amp; ENCRYPTED FINANCIAL LEDGER
-    </text>
+  <g transform="translate(400, 700)">
+    <text text-anchor="middle" font-family="'Inter', -apple-system, BlinkMacSystemFont, sans-serif" font-weight="500" font-size="36" letter-spacing="-0.025em" fill="#EDEDED">MoneyTrack</text>
+    <text y="34" text-anchor="middle" font-family="'Inter', -apple-system, BlinkMacSystemFont, sans-serif" font-weight="400" font-size="14" fill="#A1A1A6">Private personal ledger</text>
   </g>
 </svg>

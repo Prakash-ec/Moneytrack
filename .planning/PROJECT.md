@@ -1,47 +1,70 @@
-# MoneyTrack Website Redesign (Figma Make Replication)
+# MoneyTrack
 
 ## What This Is
 
-A complete frontend redesign of the MoneyTrack personal expense management application to replicate the published Figma Make reference website (`https://visa-mess-16562097.figma.site/`). The redesign delivers a premium, minimal, accessible fintech interface with custom typography, emerald green tokens, structured cards, charts, and clean navigation while preserving 100% of the existing FastAPI backend APIs, SQLite financial records, and Android Capacitor features.
+MoneyTrack is an offline-capable personal finance tracker built with React 18 / TypeScript / Vite / Tailwind CSS, FastAPI / SQLAlchemy 2 / Pydantic 2 / PostgreSQL (SQLite locally), and an Android Capacitor 8.5 / Kotlin native SMS parsing and background sync engine. It tracks expenses, multi-bank accounts, incomes, internal transfers, category budgets, receipt OCR, security alerts, and automated bank SMS reconciliation using integer paise arithmetic.
 
 ## Core Value
 
-Faithfully replicate the visual identity, layouts, typography, and components of the published Figma Make website without breaking any existing business logic, SQLite data, or API contracts.
+Financial correctness, strict multi-tenant user isolation, atomic balance ledger integrity, and safe deterministic SMS classification across backend, frontend, and Android mobile platforms.
+
+## Current Milestone: v2.0 Full Audit Remediation and Workflow Hardening
+
+**Goal:** Systematically resolve every remaining confirmed bug from the OpenCode audits alongside critical cross-layer workflow failures uncovered in end-to-end inspection of backend, frontend, and Android.
+
+**Target features:**
+- Database row locks, atomic ledger/balance transactions, PostgreSQL date-type compatibility, bounded uploads, and schema contract parity
+- Persistent audit trail for ambiguous (`UNKNOWN`) and conflicting (`conflict_review`) SMS ingestions + zero `mypy` errors + deployment migration readiness
+- Android thread-safe `TransactionStore`, `BigDecimal` money parsing, multipart SMS concatenation, explicit `UNKNOWN` direction handling, and lockscreen privacy
+- Full v2 JSON backup/restore wiring, transfer idempotency, honest web/mobile SMS gating, and aligned receipt upload validation
+- Comprehensive automated regression tests across `pytest`, `vitest`, and Android JUnit plus debug APK delivery
 
 ## Requirements
 
 ### Validated
-- [x] Codebase mapped into `.planning/codebase/` with 7 architecture & stack documents.
-- [x] Figma Make site inspected and extracted: design tokens, custom CSS (`formatted_css.css`), and bundle component hierarchy (`app_source.js`).
-- [x] Database safety verified: `backend/data/moneytrack.db` (81,920 bytes) and backups untouched.
-- [x] Complete frontend backup created at `frontend/src_backup_pre_figma`.
 
-### Active Scope
-- [ ] REQ-01: Global design system matching Figma Make (CSS tokens, typography, buttons, cards, badges, inputs).
-- [ ] REQ-02: App Shell and Navigation (Desktop sidebar, mobile header, mobile bottom nav with FAB, active states).
-- [ ] REQ-03: Dashboard / Overview page (4 stat cards, daily expenses bar/line chart, donut breakdown card, recent transactions).
-- [ ] REQ-04: Expenses Ledger & Modal (Filter bar, search, expense table, pagination, Add/Edit Expense modal).
-- [ ] REQ-05: Breakdown & Trends pages (Category donut & share table, spending trends chart, AI/automated insight cards).
-- [ ] REQ-06: Expense Types management (Category cards grid with colors and icons, Create/Edit Category modal, detail view).
-- [ ] REQ-07: Smart Receipt Scanner & SMS Review (3 input tabs, OCR/Groq extraction, Android SMS review queue).
-- [ ] REQ-08: Settings & Data Management (Theme switcher, API base URL & health, CSV/JSON backup & restore, 404 page).
-- [ ] REQ-09: End-to-end testing, TypeScript typecheck, frontend build, backend pytest, and Android debug APK.
+- ✓ Figma Make design system, responsive mobile/desktop shell, and motion interactions — v1.0
+- ✓ Core personal finance pages (Overview, Expenses, Income, Bank Accounts, Transfers, Budgets, Breakdown, Trends, Scanner, SMS Review, Security, Notifications, Settings) — v1.0
+- ✓ Integer paise storage, idempotency keys, and multi-user authentication foundation — v1.0
+
+### Active
+
+- [ ] **BE-01..BE-05**: Backend locking (`FOR UPDATE`), atomic ledger commits, PostgreSQL `WeeklyReport` date fix, bounded receipt upload (`P14`), `Transfer` schema `reference`/`note` parity, and `exports` v2 integrity
+- [ ] **SMSB-01..SMSB-03, DEP-01**: Persist ambiguous/conflict SMS source evidence (`P7`), fix Layer 1B tenant checks & N+1 eager loading, zero `mypy` errors across `backend/app`, and run `alembic upgrade head` in `backend/Dockerfile`
+- [ ] **AND-01..AND-05**: Companion locks & corrupt-JSON recovery (`C23`, `P17`), `SyncWorker` `queued`/`conflict_review` state fixes (`C24`, `C25`), `SmsPlugin` `UNKNOWN` direction propagation (`C17`), `BigDecimal` parser (`P2`, `P19`), multipart SMS assembly (`P16`), and notification privacy (`P23`)
+- [ ] **FE-01..FE-05**: Frontend `/exports/backup.json` & `/exports/restore` v2 wiring, transfer idempotency, `SmsReviewPage` explicit Income/Expense selector on ambiguous SMS (`C17`, `C48`), aligned receipt upload formats, retry-friendly `ExpenseForm`, and optimistic notification preferences
+- [ ] **QA-01..QA-04**: Regression test suites covering all fixed backend, Android, and frontend bugs + zero `mypy` errors
+- [ ] **REL-01..REL-04**: Full verification suite (`pytest`, `mypy`, `tsc`, `vitest`, `vite build`, `cap copy android`, `gradlew test`, `gradlew assembleDebug` + `release/MoneyTrack.apk`)
 
 ### Out of Scope
-- Modifying backend SQLite database schema or records.
-- Adding fake income, balance, or net worth trackers.
-- Replacing existing backend endpoints or changing request/response schemas.
 
-## Context
-- **Frontend Stack**: React 18, Vite, TypeScript, Tailwind CSS, Recharts, Lucide React, Capacitor 8.
-- **Backend Stack**: Python 3.11, FastAPI, SQLite (paise-based amounts, Asia/Kolkata timezone).
-- **Reference Site**: `https://visa-mess-16562097.figma.site/` (extracted to `figma_site_dump/`).
+- Changing core visual identity (`#16845B` / `#36B889`) or redesigning screens — v2.0 preserves UI consistency while fixing correctness and workflows
+- Adding Neon/Render database keep-alive pings — serverless auto-suspend must remain intact per financial & infrastructure constraints
+- Auto-posting `UNKNOWN` / `AMBIGUOUS_REVIEW` SMS as debits or credits without explicit user confirmation
 
 ## Constraints
-- **Data Integrity**: Never delete, overwrite, or reset `backend/data/moneytrack.db`.
-- **Currency**: Indian Rupee (`₹`) with Indian numbering formatting (`₹1,25,000.00`) everywhere.
-- **Design Authenticity**: Strictly follow the Figma Make styling and components; avoid inventing unrelated UI elements.
+
+- **Financial Integrity**: Integer paise only everywhere (including Kotlin `SmsParser` via `BigDecimal`); never infer a debit for an ambiguous SMS.
+- **Database Safety**: Never edit applied Alembic migrations or overwrite `backend/data/moneytrack.db`.
+- **Platform Compatibility**: Preserve full Android API 24–36 compatibility and mobile WebView responsiveness.
 
 ## Key Decisions
-- **Token System**: Use Figma's native variables (`--primary: #16845b`, `--primary-soft: #eaf5f0`, `--bg: #f7f9f8`, `--surface: #fff`, `--border: #e5ebe7`, `--text: #17231d`) in `index.css`.
-- **Component Classes**: Use the clean semantic BEM-like classes from the reference (`.app-shell`, `.sidebar`, `.desktop-nav`, `.nav-item`, `.card`, `.stat-card`, `.button`, `.badge`, `.modal`, etc.) combined with Tailwind utility support.
+
+| Decision | Rationale | Outcome |
+|----------|-----------|---------|
+| Keep `/api/export/*` at v1 and wire frontend to `/api/exports/*` (v2) | Preserves backward-compatibility tests (`test_restore.py`) while restoring full multi-entity backups in Settings UI | — Pending |
+| Require explicit user Income vs Expense choice before confirming `UNKNOWN` SMS | Prevents financial invariant #3 violations when bank SMS direction is ambiguous | — Pending |
+| Use companion-object locks + dedicated `updateSyncOutcome` in Android `TransactionStore` | Prevents multi-instance race conditions across `SmsReceiver`, `SyncWorker`, and `SmsPlugin` | — Pending |
+
+## Evolution
+
+This document evolves at phase transitions and milestone boundaries.
+
+**After each phase transition**:
+1. Requirements invalidated -> Move to Out of Scope with reason
+2. Requirements validated -> Move to Validated with phase reference
+3. New requirements emerged -> Add to Active
+4. Decisions to log -> Add to Key Decisions
+
+---
+*Last updated: 2026-11-27 after v2.0 milestone initialization*

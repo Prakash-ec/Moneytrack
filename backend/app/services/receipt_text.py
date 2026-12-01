@@ -13,7 +13,8 @@ Nothing is saved automatically; this only returns a proposed expense for user re
 
 from __future__ import annotations
 
-from typing import Any, Sequence
+from collections.abc import Sequence
+from typing import Any
 
 import httpx
 
@@ -22,8 +23,8 @@ from app.models.expense_type import ExpenseType
 from app.schemas.receipt import ReceiptParseResponse
 from app.services.groq_vision import GroqVisionError, GroqVisionProvider
 from app.services.receipt_parser import (
+    BaseReceiptParser,
     RuleBasedReceiptParser,
-    _find_type_by_category,
     _merge_results,
 )
 from app.services.type_classifier import TypeClassifier
@@ -35,7 +36,7 @@ class ReceiptTextParser:
 
     def __init__(
         self,
-        rule_parser: RuleBasedReceiptParser | None = None,
+        rule_parser: BaseReceiptParser | None = None,
         groq_provider: GroqVisionProvider | None = None,
         type_classifier: TypeClassifier | None = None,
     ) -> None:

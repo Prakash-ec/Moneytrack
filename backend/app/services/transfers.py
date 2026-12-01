@@ -1,5 +1,6 @@
-from datetime import date, datetime, timezone
-from sqlalchemy import func, select
+from datetime import UTC, date, datetime
+
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 
@@ -83,9 +84,7 @@ def create_transfer(
         raise ValidationError("One or both bank accounts do not exist.")
 
     if user_id is not None:
-        if (from_account.user_id is not None and from_account.user_id != user_id) or (
-            to_account.user_id is not None and to_account.user_id != user_id
-        ):
+        if (from_account.user_id != user_id) or (to_account.user_id != user_id):
             raise ValidationError("You do not own one or both of the specified accounts.")
 
     if idempotency_key:
@@ -118,9 +117,9 @@ def create_transfer(
     db.add(transfer)
     try:
         db.flush()
-        # Update both accounts' calculated balances atomically within the same transaction
-        recalculate_account_balance(db, payload.from_account_id, commit=False)
-        recalculate_account_balance(db, payload.to_account_id, commit=False)
+        # Update both accounts' calculated balances atomically in lock-sorted order
+        for acc_id in sorted({payload.from_account_id, payload.to_account_id}):
+            recalculate_account_balance(db, acc_id, commit=False)
         db.commit()
     except IntegrityError:
         db.rollback()
@@ -152,8 +151,14 @@ def update_transfer(
     old_from_id = transfer.from_account_id
     old_to_id = transfer.to_account_id
 
-    new_from_id = payload.from_account_id or old_from_id
-    new_to_id = payload.to_account_id or old_to_id
+    data = payload.model_dump(exclude_unset=True)
+    if "from_account_id" in data and data["from_account_id"] is None:
+        raise ValidationError("Source bank account is required.")
+    if "to_account_id" in data and data["to_account_id"] is None:
+        raise ValidationError("Destination bank account is required.")
+
+    new_from_id = data.get("from_account_id", old_from_id)
+    new_to_id = data.get("to_account_id", old_to_id)
 
     if new_from_id == new_to_id:
         raise ValidationError("Source and destination accounts must be distinct.")
@@ -164,21 +169,18 @@ def update_transfer(
         raise ValidationError("One or both bank accounts do not exist.")
 
     if user_id is not None:
-        if (from_account.user_id is not None and from_account.user_id != user_id) or (
-            to_account.user_id is not None and to_account.user_id != user_id
-        ):
+        if (from_account.user_id != user_id) or (to_account.user_id != user_id):
             raise ValidationError("You do not own one or both of the specified accounts.")
 
-    data = payload.model_dump(exclude_unset=True)
     for field, val in data.items():
         if hasattr(transfer, field):
             setattr(transfer, field, val)
 
-    transfer.updated_at = datetime.now(timezone.utc)
+    transfer.updated_at = datetime.now(UTC)
     db.flush()
 
-    # Recalculate affected accounts atomically in the same transaction
-    affected = {old_from_id, old_to_id, new_from_id, new_to_id}
+    # Recalculate affected accounts atomically in lock-sorted order
+    affected = sorted({old_from_id, old_to_id, new_from_id, new_to_id})
     for acc_id in affected:
         recalculate_account_balance(db, acc_id, commit=False)
 
@@ -202,7 +204,7 @@ def delete_transfer(
     db.delete(transfer)
     db.flush()
 
-    recalculate_account_balance(db, from_id, commit=False)
-    recalculate_account_balance(db, to_id, commit=False)
+    for acc_id in sorted({from_id, to_id}):
+        recalculate_account_balance(db, acc_id, commit=False)
     db.commit()
     return True

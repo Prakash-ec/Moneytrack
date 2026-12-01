@@ -6,7 +6,6 @@ export const ALLOWED_RECEIPT_MIME_TYPES = new Set([
   'image/jpeg',
   'image/png',
   'image/webp',
-  'image/heic',
 ])
 
 export function validateReceiptFile(file: { size: number; type: string }): {

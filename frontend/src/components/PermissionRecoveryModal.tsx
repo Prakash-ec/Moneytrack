@@ -81,14 +81,14 @@ export function PermissionRecoveryModal({
             {getIcon()}
           </div>
           <div className="space-y-1">
-            <h4 className="font-semibold text-ink">Why MoneyTrack needs this</h4>
+            <h4 className="font-medium text-text">Why MoneyTrack needs this</h4>
             <p className="text-xs leading-5 text-muted">{meta.whyNeeded}</p>
           </div>
         </div>
 
         {deniedPermanently && (
           <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4 space-y-2">
-            <div className="flex items-center gap-2 font-semibold text-amber-300 text-xs">
+            <div className="flex items-center gap-2 text-xs font-medium text-warning">
               <AlertTriangle className="h-4 w-4" />
               <span>Permission Denied by System</span>
             </div>

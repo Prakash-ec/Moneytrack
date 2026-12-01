@@ -28,11 +28,20 @@ class SmsReceiver : BroadcastReceiver() {
         }
 
         val messages = messagesFromIntent(intent) ?: return
+        val grouped = linkedMapOf<String, Triple<String?, Long, StringBuilder>>()
         for (sms in messages) {
-            val body = sms.messageBody ?: ""
             val sender = sms.originatingAddress
-            val timestampMs = sms.timestampMillis
-            processIncoming(context, store, body, sender, timestampMs)
+            val key = sender ?: ""
+            val bodyPart = sms.messageBody ?: ""
+            val existingGroup = grouped[key]
+            if (existingGroup == null) {
+                grouped[key] = Triple(sender, sms.timestampMillis, StringBuilder(bodyPart))
+            } else {
+                existingGroup.third.append(bodyPart)
+            }
+        }
+        for ((_, entry) in grouped) {
+            processIncoming(context, store, entry.third.toString(), entry.first, entry.second)
         }
     }
 
@@ -71,7 +80,8 @@ class SmsReceiver : BroadcastReceiver() {
             bankName = parsed.bankName,
             balancePaise = parsed.availableBalancePaise,
         )
-        val existing = store.loadQueue().find { it.id == id }
+        val queue = store.loadQueue()
+        val existing = queue.find { it.id == id }
 
         val now = System.currentTimeMillis()
         val record = when (decision.status) {
@@ -117,13 +127,21 @@ class SmsReceiver : BroadcastReceiver() {
             )
         }
 
-        store.upsert(record)
+        if (existing == null && record.status != CandidateStatus.IGNORED) {
+            val reconciliation = SmsReconciliation.reconcile(record, queue)
+            if (reconciliation.isExactDuplicate) {
+                reconciliation.enrichedRecord?.let { store.upsert(it) }
+                return
+            }
+        }
 
-        when (record.status) {
+        val saved = store.upsert(record)
+
+        when (saved.status) {
             CandidateStatus.PENDING_REVIEW -> {
-                if (!record.notified) {
-                    val assignedId = SmsNotificationHelper.showReviewNotification(context, record)
-                    val updated = record.copy(notified = true, notificationId = assignedId)
+                if (!saved.notified) {
+                    val assignedId = SmsNotificationHelper.showReviewNotification(context, saved)
+                    val updated = saved.copy(notified = true, notificationId = assignedId)
                     store.upsert(updated)
                 }
             }
@@ -145,7 +163,7 @@ class SmsReceiver : BroadcastReceiver() {
                 .setInitialDelay(2, java.util.concurrent.TimeUnit.SECONDS)
                 .setBackoffCriteria(androidx.work.BackoffPolicy.EXPONENTIAL, 30, java.util.concurrent.TimeUnit.SECONDS)
                 .build()
-            workManager.enqueue(request)
+            workManager.enqueueUniqueWork("sms-sync-immediate", androidx.work.ExistingWorkPolicy.KEEP, request)
         } catch (_: Exception) {
             // WorkManager unavailable; sync will be attempted on app resume.
         }

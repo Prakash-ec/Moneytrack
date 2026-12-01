@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { Check, CircleAlert, Sparkles } from 'lucide-react'
+import { Check, CircleAlert } from 'lucide-react'
 import { useEffect, useId, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { z } from 'zod'
@@ -172,15 +172,14 @@ export function TypeFormDialog({
               {expenseType?.is_archived ? <Badge tone="archive">Archived</Badge> : null}
             </div>
           </div>
-          <div className="ml-auto hidden items-center gap-1 text-xs text-subtle sm:flex">
-            <Sparkles className="h-3.5 w-3.5 text-primary" aria-hidden />
+          <div className="ml-auto hidden items-center text-xs text-muted sm:flex">
             Live preview
           </div>
         </div>
 
         {!isEditing && TYPE_SUGGESTIONS.length > 0 ? (
           <div>
-            <p className="mb-2 text-xs font-medium uppercase tracking-[0.12em] text-subtle">
+            <p className="mb-2 text-xs font-medium text-muted">
               Suggestions
             </p>
             <div className="no-scrollbar -mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1 lg:flex-wrap">
@@ -304,10 +303,10 @@ export function TypeFormDialog({
                   aria-label={`Use colour ${option}`}
                   aria-pressed={selected}
                   className={cn(
-                    'flex h-9 w-9 items-center justify-center rounded-full transition relative',
+                    'flex h-9 w-9 items-center justify-center rounded-full transition-colors relative',
                     selected
-                      ? 'scale-110 ring-2 ring-primary ring-offset-2 ring-offset-surface shadow-sm'
-                      : 'border border-black/10 dark:border-white/15 hover:scale-105',
+                      ? 'ring-2 ring-primary ring-offset-2 ring-offset-surface'
+                      : 'border border-black/10 dark:border-white/15 hover:border-text/40',
                   )}
                   style={{ backgroundColor: option }}
                 >

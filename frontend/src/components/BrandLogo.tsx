@@ -18,11 +18,9 @@ export function BrandLogo({
     const themeContext = useTheme()
     resolvedTheme = themeContext.resolvedTheme
   } catch {
-    // If rendered outside ThemeProvider (e.g. tests or early fallback)
     resolvedTheme = document.documentElement.classList.contains('dark') ? 'dark' : 'light'
   }
 
-  // Dimension presets
   const sizeMap: Record<string, { width: number; height: number }> = {
     xs: variant === 'horizontal' ? { width: 105, height: 24 } : { width: 24, height: 24 },
     sm: variant === 'horizontal' ? { width: 140, height: 32 } : { width: 32, height: 32 },
@@ -44,7 +42,6 @@ export function BrandLogo({
   } else if (variant === 'squircle') {
     src = '/branding/moneytrack-squircle.svg'
   } else {
-    // horizontal
     src =
       resolvedTheme === 'dark'
         ? '/branding/moneytrack-logo-dark.svg'
@@ -64,7 +61,7 @@ export function BrandLogo({
         maxHeight: `${dims.height}px`,
         aspectRatio: variant === 'horizontal' ? '175 / 40' : '1 / 1',
       }}
-      className={`inline-block select-none shrink-0 object-contain ${className}`}
+      className={`inline-block shrink-0 select-none object-contain ${className}`}
       loading="eager"
       decoding="async"
     />

@@ -24,14 +24,23 @@ def _drop_single_column_uniques(
     """Drop global unique constraints and unique indexes targeting only col_name."""
     uniques = inspector.get_unique_constraints(table_name)
     indexes = inspector.get_indexes(table_name)
+    dropped_constraints: set[str] = set()
 
     with op.batch_alter_table(table_name) as batch_op:
         for uq in uniques:
-            if uq.get("column_names") == [col_name] and uq.get("name"):
-                batch_op.drop_constraint(uq["name"], type_="unique")
+            name = uq.get("name")
+            if uq.get("column_names") == [col_name] and name:
+                batch_op.drop_constraint(name, type_="unique")
+                dropped_constraints.add(name)
         for idx in indexes:
-            if idx.get("unique") and idx.get("column_names") == [col_name] and idx.get("name"):
-                batch_op.drop_index(idx["name"])
+            name = idx.get("name")
+            if (
+                idx.get("unique")
+                and idx.get("column_names") == [col_name]
+                and name
+                and name not in dropped_constraints
+            ):
+                batch_op.drop_index(name)
 
 
 def upgrade() -> None:

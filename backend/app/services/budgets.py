@@ -1,9 +1,9 @@
 """Budget service functions for managing monthly and category budgets."""
 
 from datetime import date
-from typing import Optional
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models.budget import Budget, CategoryBudget
@@ -42,6 +42,7 @@ def create_monthly_budget(
 
     if budget is not None:
         budget.amount_paise = payload.amount_paise
+        db.commit()
     else:
         budget = Budget(
             user_id=user_id,
@@ -49,15 +50,24 @@ def create_monthly_budget(
             amount_paise=payload.amount_paise,
         )
         db.add(budget)
+        try:
+            db.commit()
+        except IntegrityError:
+            db.rollback()
+            existing = db.scalar(stmt)
+            if existing is None:
+                raise
+            existing.amount_paise = payload.amount_paise
+            db.commit()
+            budget = existing
 
-    db.commit()
     db.refresh(budget)
     return BudgetRead.model_validate(budget)
 
 
 def get_monthly_budget(
     db: Session, month: date, user_id: int | None = None
-) -> Optional[BudgetRead]:
+) -> BudgetRead | None:
     """Retrieve the monthly budget for a given month."""
     target = date(month.year, month.month, 1)
     stmt = select(Budget).where(Budget.budget_period == target)
@@ -85,6 +95,7 @@ def create_category_budget(
 
     if cat_budget is not None:
         cat_budget.amount_paise = payload.amount_paise
+        db.commit()
     else:
         cat_budget = CategoryBudget(
             user_id=user_id,
@@ -93,15 +104,24 @@ def create_category_budget(
             amount_paise=payload.amount_paise,
         )
         db.add(cat_budget)
+        try:
+            db.commit()
+        except IntegrityError:
+            db.rollback()
+            existing = db.scalar(stmt)
+            if existing is None:
+                raise
+            existing.amount_paise = payload.amount_paise
+            db.commit()
+            cat_budget = existing
 
-    db.commit()
     db.refresh(cat_budget)
     return CategoryBudgetRead.model_validate(cat_budget)
 
 
 def get_category_budget(
     db: Session, category: str, month: date, user_id: int | None = None
-) -> Optional[CategoryBudgetRead]:
+) -> CategoryBudgetRead | None:
     """Retrieve the category budget for a given category and month."""
     target = date(month.year, month.month, 1)
     stmt = select(CategoryBudget).where(
@@ -167,11 +187,11 @@ def calculate_monthly_spending(
     if user_id is not None:
         stmt = stmt.where(Expense.user_id == user_id)
 
-    result = db.execute(stmt).first()
+    total, tx_count = db.execute(stmt).one()
 
     return {
-        "total_paise": int(result.total or 0),
-        "transaction_count": int(result.count or 0),
+        "total_paise": int(total or 0),
+        "transaction_count": int(tx_count or 0),
     }
 
 
@@ -196,9 +216,102 @@ def calculate_category_spending(
     if user_id is not None:
         stmt = stmt.where(Expense.user_id == user_id)
 
-    result = db.execute(stmt).first()
+    total, tx_count = db.execute(stmt).one()
 
     return {
-        "total_paise": int(result.total or 0),
-        "transaction_count": int(result.count or 0),
+        "total_paise": int(total or 0),
+        "transaction_count": int(tx_count or 0),
+    }
+
+
+def delete_monthly_budget(
+    db: Session, month: date, user_id: int | None = None
+) -> bool:
+    """Delete a monthly overall budget."""
+    target = date(month.year, month.month, 1)
+    stmt = select(Budget).where(Budget.budget_period == target)
+    if user_id is not None:
+        stmt = stmt.where(Budget.user_id == user_id)
+    budget = db.scalar(stmt)
+    if not budget:
+        return False
+    db.delete(budget)
+    db.commit()
+    return True
+
+
+def calculate_all_category_spending(
+    db: Session, month: date, user_id: int | None = None
+) -> dict[str, dict[str, int]]:
+    """Aggregate monthly spend across all categories in a single SQL GROUP BY query."""
+    target, next_month = get_month_boundaries(month)
+    stmt = (
+        select(
+            ExpenseType.category.label("category"),
+            func.coalesce(func.sum(Expense.amount_paise), 0).label("total"),
+            func.count(Expense.id).label("tx_count"),
+        )
+        .join(Expense.expense_type)
+        .where(
+            Expense.expense_date >= target,
+            Expense.expense_date < next_month,
+            ExpenseType.category.is_not(None),
+        )
+        .group_by(ExpenseType.category)
+    )
+    if user_id is not None:
+        stmt = stmt.where(Expense.user_id == user_id)
+
+    rows = db.execute(stmt).all()
+    return {
+        str(row.category): {
+            "total_paise": int(row.total or 0),
+            "transaction_count": int(row.tx_count or 0),
+        }
+        for row in rows
+        if row.category
+    }
+
+
+def build_budget_summary(
+    db: Session, month: date, user_id: int | None = None
+) -> dict:
+    """Build complete monthly + category budget summary using two aggregate queries total."""
+    budget = get_monthly_budget(db, month, user_id=user_id)
+    spending = calculate_monthly_spending(db, month, user_id=user_id)
+    if budget:
+        remaining = budget.amount_paise - spending["total_paise"]
+        percentage = (
+            (spending["total_paise"] / budget.amount_paise) * 100
+            if budget.amount_paise > 0
+            else 0
+        )
+    else:
+        remaining = None
+        percentage = None
+
+    category_budgets = list_category_budgets(db, month, user_id=user_id)
+    spend_by_cat = calculate_all_category_spending(db, month, user_id=user_id)
+    category_spending = {}
+    for cb in category_budgets:
+        cs = spend_by_cat.get(cb.category, {"total_paise": 0, "transaction_count": 0})
+        category_spending[cb.category] = {
+            "budget_paise": cb.amount_paise,
+            "spent_paise": cs["total_paise"],
+            "remaining_paise": cb.amount_paise - cs["total_paise"],
+            "percentage_used": (
+                round((cs["total_paise"] / cb.amount_paise) * 100, 1)
+                if cb.amount_paise > 0
+                else 0.0
+            ),
+            "transaction_count": cs["transaction_count"],
+        }
+
+    return {
+        "budget": BudgetRead.model_validate(budget) if budget else None,
+        "spent": spending["total_paise"],
+        "remaining": remaining,
+        "percentage_used": round(percentage, 1) if percentage is not None else None,
+        "transaction_count": spending["transaction_count"],
+        "category_breakdown": category_spending,
     }

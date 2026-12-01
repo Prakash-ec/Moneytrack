@@ -21,6 +21,13 @@ import { formatINR, parseRupeesToPaise } from '@/utils/currency'
 import { formatDate, todayIST } from '@/utils/dates'
 import { formatRangeLabel } from '@/utils/periods'
 
+function nextTransferKey(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID()
+  }
+  return `tr-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
+}
+
 export function TransfersPage({ embedded = false }: { embedded?: boolean } = {}) {
   useDocumentTitle('Account Transfers')
   const period = usePeriod()
@@ -36,6 +43,7 @@ export function TransfersPage({ embedded = false }: { embedded?: boolean } = {})
   const [formDate, setFormDate] = useState(() => todayIST())
   const [formReference, setFormReference] = useState('')
   const [formNote, setFormNote] = useState('')
+  const [transferIdempotencyKey, setTransferIdempotencyKey] = useState('')
   const [submitting, setSubmitting] = useState(false)
 
   const bankAccountsQuery = useApiQuery(['bank-accounts'], () => api.listBankAccounts())
@@ -54,6 +62,7 @@ export function TransfersPage({ embedded = false }: { embedded?: boolean } = {})
     setFormDate(todayIST())
     setFormReference('')
     setFormNote('')
+    setTransferIdempotencyKey(nextTransferKey())
     setIsDialogOpen(true)
   }
 
@@ -96,11 +105,17 @@ export function TransfersPage({ embedded = false }: { embedded?: boolean } = {})
         note: formNote.trim() || null,
       }
 
-      await api.createTransfer(payload)
+      const idempotencyKey = transferIdempotencyKey || nextTransferKey()
+      if (!transferIdempotencyKey) {
+        setTransferIdempotencyKey(idempotencyKey)
+      }
+
+      await api.createTransfer(payload, idempotencyKey)
       showToast({
         title: 'Transfer recorded',
         description: 'Both account balances were adjusted in one transaction.',
       })
+      setTransferIdempotencyKey('')
       setIsDialogOpen(false)
       invalidate()
       transfersQuery.refetch()

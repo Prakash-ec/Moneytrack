@@ -1,77 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="100%" height="100%" fill="none" aria-label="MoneyTrack Icon">
-
-  <!-- Ambient Glow -->
-  <circle cx="256" cy="256" r="230" fill="none" />
-
-  <!-- Orbit Tracking Arc (300-degree precision perimeter) -->
+  <rect width="512" height="512" rx="128" fill="#19191B" />
+  <rect x="4" y="4" width="504" height="504" rx="124" stroke="#EDEDED" stroke-opacity="0.12" stroke-width="8" />
   <path
-    d="M 126 386 A 184 184 0 1 1 396 366"
-    stroke="#36B889"
-    stroke-width="14"
+    d="M 128 360 V 200 C 128 172 150 152 176 152 C 192 152 206 160 216 172 L 256 224 L 296 172 C 306 160 320 152 336 152 C 362 152 384 172 384 200 V 360"
+    stroke="#EDEDED"
+    stroke-width="36"
     stroke-linecap="round"
-    stroke-dasharray="820"
-    stroke-dashoffset="0"
-    opacity="0.85"
+    stroke-linejoin="round"
   />
-
-  <!-- Orbit Pulse / Tracking Sensor Node -->
-  <circle cx="396" cy="366" r="8" fill="#10B981" />
-  <circle cx="396" cy="366" r="14" fill="#10B981" opacity="0.3" />
-
-  <!-- Main Geometric 'M' Structure -->
-  <g>
-    <!-- Left Stem: Anchor of discipline & foundation -->
-    <path
-      d="M 148 360
-         V 208
-         C 148 181.5 169.5 160 196 160
-         C 211 160 224.5 167 233.5 178
-         L 256 208
-         L 221 254
-         L 196 220
-         C 190.5 212.5 180 216.5 180 225.5
-         V 360
-         C 180 366.6 174.6 372 168 372
-         L 160 372
-         C 153.4 372 148 366.6 148 360 Z"
-      fill="#36B889"
-    />
-
-    <!-- Right Ascending Pillar & Growth Vector Arrow -->
-    <!-- Represents upward trajectory, wealth generation & future progression -->
-    <path
-      d="M 233.5 238
-         L 256 208
-         L 278.5 238
-         L 332 168
-         C 341 156.5 354.5 150 369.5 150
-         C 379.5 150 388.5 153 396 158.5
-         L 396 112
-         C 396 105.4 401.4 100 408 100
-         L 412 100
-         C 418.6 100 424 105.4 424 112
-         L 424 196
-         C 424 202.6 418.6 208 412 208
-         L 328 208
-         C 321.4 208 316 202.6 316 196
-         L 316 192
-         C 316 185.4 321.4 180 328 180
-         L 374 180
-         C 368 174 359 170 349 170
-         C 341.5 170 334.5 173.5 329.5 179.5
-         L 278 248
-         L 278 360
-         C 278 366.6 272.6 372 266 372
-         L 258 372
-         C 251.4 372 246 366.6 246 360
-         V 276
-         L 233.5 238 Z"
-      fill="#16845B"
-    />
-
-    <!-- Central Fulcrum Intelligence Nexus -->
-    <circle cx="256" cy="242" r="14" fill="#0B0F19" />
-    <circle cx="256" cy="242" r="10" fill="#06231A" />
-    <circle cx="256" cy="242" r="4" fill="#FFFFFF" />
-  </g>
+  <circle cx="384" cy="152" r="24" fill="#4CC38A" />
 </svg>

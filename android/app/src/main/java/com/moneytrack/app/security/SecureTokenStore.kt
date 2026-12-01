@@ -30,6 +30,10 @@ private const val PREF_IV = "token_iv"
  */
 class SecureTokenStore(private val context: Context) {
 
+    companion object {
+        private val LOCK = Any()
+    }
+
     private val prefs: SharedPreferences by lazy {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     }
@@ -48,11 +52,10 @@ class SecureTokenStore(private val context: Context) {
         }
     }
 
-    @Synchronized
-    fun saveToken(token: String) {
+    fun saveToken(token: String): Boolean = synchronized(LOCK) {
         if (token.isBlank()) {
             clearToken()
-            return
+            return false
         }
 
         try {
@@ -69,21 +72,23 @@ class SecureTokenStore(private val context: Context) {
                 .putString(PREF_ENCRYPTED_TOKEN, encBase64)
                 .putString(PREF_IV, ivBase64)
                 .apply()
+            true
         } catch (e: Exception) {
             Log.e(TAG, "Keystore encryption error: ${e.javaClass.simpleName}")
             if (isTestFallbackAllowed()) {
                 // Test-only fallback for headless JVM unit test runner where AndroidKeyStore provider is absent
                 val fallback = Base64.encodeToString(token.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
                 prefs.edit().putString(PREF_ENCRYPTED_TOKEN, fallback).remove(PREF_IV).apply()
+                true
             } else {
                 // Fail securely in release mode: never persist plaintext tokens
                 clearToken()
+                false
             }
         }
     }
 
-    @Synchronized
-    fun getToken(): String? {
+    fun getToken(): String? = synchronized(LOCK) {
         val encBase64 = prefs.getString(PREF_ENCRYPTED_TOKEN, null) ?: return null
         val ivBase64 = prefs.getString(PREF_IV, null)
 
@@ -118,8 +123,7 @@ class SecureTokenStore(private val context: Context) {
         }
     }
 
-    @Synchronized
-    fun clearToken() {
+    fun clearToken() = synchronized(LOCK) {
         prefs.edit().remove(PREF_ENCRYPTED_TOKEN).remove(PREF_IV).apply()
     }
 

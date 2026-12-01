@@ -1,4 +1,5 @@
 import pytest
+
 from app.core.config import Settings
 
 
@@ -78,10 +79,18 @@ def test_openapi_schema_is_available(client):
 
 
 def test_keep_alive_disabled_by_default(monkeypatch):
-    """Ensure no background keep-alive task is enabled by default."""
+    """Ensure no background keep-alive task is enabled by default or in production."""
     monkeypatch.delenv("KEEP_ALIVE_ENABLED", raising=False)
     s = Settings()
     assert s.keep_alive_enabled is False
+
+    prod = Settings(
+        environment="production",
+        database_url="postgresql+psycopg://user:pass@ep-sample.neon.tech/neondb?sslmode=require",
+        secret_key="a-strong-production-secret-key-at-least-32-chars",
+        keep_alive_enabled=True,
+    )
+    assert prod.keep_alive_enabled is False
 
 
 def test_liveness_endpoints_execute_zero_database_queries(client, monkeypatch):

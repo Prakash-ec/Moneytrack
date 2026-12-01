@@ -28,13 +28,20 @@ describe('validateReceiptFile', () => {
     expect(res.error).toContain('Maximum allowed receipt size is 10MB')
   })
 
-  it('rejects unsupported file mime types', () => {
-    const res = validateReceiptFile({
+  it('rejects unsupported file mime types including PDF and HEIC', () => {
+    const pdfRes = validateReceiptFile({
       size: 500 * 1024,
       type: 'application/pdf',
     })
-    expect(res.valid).toBe(false)
-    expect(res.error).toContain('Please choose a JPEG, PNG, or WebP image')
+    expect(pdfRes.valid).toBe(false)
+    expect(pdfRes.error).toContain('Please choose a JPEG, PNG, or WebP image')
+
+    const heicRes = validateReceiptFile({
+      size: 500 * 1024,
+      type: 'image/heic',
+    })
+    expect(heicRes.valid).toBe(false)
+    expect(heicRes.error).toContain('Please choose a JPEG, PNG, or WebP image')
   })
 })
 

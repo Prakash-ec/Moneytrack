@@ -1,23 +1,21 @@
-from datetime import date, datetime, timedelta, timezone
-from typing import Optional, List
-from sqlalchemy.orm import Session
-from sqlalchemy import func, desc
+from datetime import UTC, date, datetime, timedelta
 
+from sqlalchemy.orm import Session, joinedload
+
+from app.core.money import divide_round
 from app.core.time import today_ist
 from app.models.expense import Expense
-from app.models.expense_type import ExpenseType
 from app.models.income import Income
-from app.models.bank_account import BankAccount
 from app.schemas.weekly_report import (
-    WeeklyReportData,
-    WeeklyReportComparison,
-    WeeklyCategoryBreakdown,
-    WeeklyTopExpense,
     WeeklyAccountSpend,
+    WeeklyCategoryBreakdown,
+    WeeklyReportComparison,
+    WeeklyReportData,
+    WeeklyTopExpense,
 )
 
 
-def get_previous_complete_week(ref_date: Optional[date] = None) -> tuple[date, date]:
+def get_previous_complete_week(ref_date: date | None = None) -> tuple[date, date]:
     """
     Returns the Monday-to-Sunday dates of the previous complete week.
     In Python, weekday() 0 is Monday and 6 is Sunday.
@@ -34,10 +32,10 @@ def get_previous_complete_week(ref_date: Optional[date] = None) -> tuple[date, d
 
 def generate_weekly_report(
     db: Session,
-    start_date: Optional[date] = None,
-    end_date: Optional[date] = None,
-    ref_date: Optional[date] = None,
-    user_id: Optional[int] = None,
+    start_date: date | None = None,
+    end_date: date | None = None,
+    ref_date: date | None = None,
+    user_id: int | None = None,
 ) -> WeeklyReportData:
     if not start_date or not end_date:
         start_date, end_date = get_previous_complete_week(ref_date)
@@ -45,9 +43,11 @@ def generate_weekly_report(
     start_str = start_date.strftime("%Y-%m-%d")
     end_str = end_date.strftime("%Y-%m-%d")
 
-    # 1. Total Expenses for this period
-    expense_query = db.query(Expense).filter(
-        Expense.expense_date >= start_date, Expense.expense_date <= end_date
+    # 1. Total Expenses for this period (eager-load relations to avoid N+1 queries)
+    expense_query = (
+        db.query(Expense)
+        .options(joinedload(Expense.expense_type), joinedload(Expense.bank_account))
+        .filter(Expense.expense_date >= start_date, Expense.expense_date <= end_date)
     )
     if user_id is not None:
         expense_query = expense_query.filter(Expense.user_id == user_id)
@@ -73,16 +73,16 @@ def generate_weekly_report(
     )
 
     days_count = (end_date - start_date).days + 1
-    avg_daily_spend = round(total_expense_paise / max(1, days_count))
+    avg_daily_spend = divide_round(total_expense_paise, max(1, days_count))
 
-    # 4. Previous Week Comparison (7 days prior)
+    # 4. Previous Week Comparison (7 days prior) - compare Date columns with date objects (PostgreSQL-safe)
     prev_start_date = start_date - timedelta(days=7)
     prev_end_date = end_date - timedelta(days=7)
     prev_start_str = prev_start_date.strftime("%Y-%m-%d")
     prev_end_str = prev_end_date.strftime("%Y-%m-%d")
 
     prev_exp_query = db.query(Expense).filter(
-        Expense.expense_date >= prev_start_str, Expense.expense_date <= prev_end_str
+        Expense.expense_date >= prev_start_date, Expense.expense_date <= prev_end_date
     )
     if user_id is not None:
         prev_exp_query = prev_exp_query.filter(Expense.user_id == user_id)
@@ -90,7 +90,7 @@ def generate_weekly_report(
     prev_expense_paise = sum(e.amount_paise for e in prev_expenses)
 
     prev_inc_query = db.query(Income).filter(
-        Income.income_date >= prev_start_str, Income.income_date <= prev_end_str
+        Income.income_date >= prev_start_date, Income.income_date <= prev_end_date
     )
     if user_id is not None:
         prev_inc_query = prev_inc_query.filter(Income.user_id == user_id)
@@ -126,7 +126,7 @@ def generate_weekly_report(
     for e in expenses:
         tid = e.expense_type_id
         if tid not in category_map:
-            t = db.query(ExpenseType).filter(ExpenseType.id == tid).first()
+            t = e.expense_type
             category_map[tid] = {
                 "id": tid,
                 "name": t.name if t else "Other",
@@ -162,7 +162,7 @@ def generate_weekly_report(
     largest_sorted = sorted(expenses, key=lambda e: e.amount_paise, reverse=True)[:5]
     largest_expenses = []
     for e in largest_sorted:
-        t = db.query(ExpenseType).filter(ExpenseType.id == e.expense_type_id).first()
+        t = e.expense_type
         largest_expenses.append(
             WeeklyTopExpense(
                 id=e.id,
@@ -180,10 +180,7 @@ def generate_weekly_report(
         if e.account_id:
             aid = e.account_id
             if aid not in account_map:
-                acc_q = db.query(BankAccount).filter(BankAccount.id == aid)
-                if user_id is not None:
-                    acc_q = acc_q.filter(BankAccount.user_id == user_id)
-                acc = acc_q.first()
+                acc = e.bank_account if (e.bank_account and (user_id is None or e.bank_account.user_id == user_id)) else None
                 account_map[aid] = {
                     "account_id": aid,
                     "name": acc.account_name if acc else "Bank",
@@ -225,5 +222,5 @@ def generate_weekly_report(
         account_spending=account_spending,
         account_breakdown=account_spending,
         unreviewed_sms_count=0,
-        generated_at=datetime.now(timezone.utc).isoformat(),
+        generated_at=datetime.now(UTC).isoformat(),
     )

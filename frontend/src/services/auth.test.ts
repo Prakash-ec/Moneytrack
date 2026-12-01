@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
+  dummyLoginUser,
   fetchCurrentUser,
   fetchSetupStatus,
   getStoredToken,
@@ -171,5 +172,44 @@ describe('Frontend Authentication Service', () => {
       loginUser({ email: 'wrong@example.com', password: 'wrongpassword' })
     ).rejects.toThrow('Invalid email or password.')
     expect(getStoredToken()).toBeNull()
+  })
+
+  it('handles dummy login successfully and persists demo session', async () => {
+    const mockUser = {
+      id: 3,
+      email: 'demo@moneytrack.dev',
+      full_name: 'Demo User',
+      is_active: true,
+      is_superuser: false,
+      created_at: '2026-11-27T00:00:00Z',
+    }
+    const mockResponse = {
+      access_token: 'jwt-dummy-token',
+      token_type: 'bearer',
+      expires_in_seconds: 3600,
+      user: mockUser,
+    }
+
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      text: async () => JSON.stringify(mockResponse),
+    } as Response)
+
+    const user = await dummyLoginUser({ full_name: 'Demo User' })
+    expect(user.email).toBe('demo@moneytrack.dev')
+    expect(getStoredToken()).toBe('jwt-dummy-token')
+    expect(getStoredUser()?.id).toBe(3)
+  })
+
+  it('marks backend_unavailable when setup-status returns 500', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce({
+      ok: false,
+      status: 500,
+    } as Response)
+
+    const status = await fetchSetupStatus()
+    expect(status.backend_unavailable).toBe(true)
+    expect(status.allow_dummy_login).toBe(false)
   })
 })

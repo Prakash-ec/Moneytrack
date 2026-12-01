@@ -31,8 +31,9 @@ import { api, ApiError } from '@/services/api'
 import { enqueueOfflineIncome } from '@/services/offlineQueue'
 import type { BankAccount, Income, IncomeCreateInput, IncomeType } from '@/types/api'
 import { cn } from '@/utils/cn'
-import { formatINR, parseRupeesToPaise } from '@/utils/currency'
+import { formatINR, paiseToAmountInput, parseRupeesToPaise } from '@/utils/currency'
 import { formatDate, todayIST } from '@/utils/dates'
+import { notifyConfirmedLedgerMutation } from '@/utils/walletEvents'
 import { formatRangeLabel } from '@/utils/periods'
 
 const PAYMENT_METHODS = ['UPI', 'Bank Transfer', 'Cash', 'Debit Card', 'Other']
@@ -137,7 +138,7 @@ export function IncomePage({ embedded = false }: { embedded?: boolean } = {}) {
 
   const openEditDialog = (income: Income) => {
     setEditingIncome(income)
-    setFormAmount((income.amount_paise / 100).toString())
+    setFormAmount(paiseToAmountInput(income.amount_paise))
     setFormTypeId(income.income_type_id)
     setFormAccountId(income.account_id ?? '')
     setFormDate(income.income_date)
@@ -187,9 +188,11 @@ export function IncomePage({ embedded = false }: { embedded?: boolean } = {}) {
     try {
       if (editingIncome) {
         await api.updateIncome(editingIncome.id, payload)
+        notifyConfirmedLedgerMutation('edit')
         showToast({ title: 'Income updated', description: 'Changes saved to your ledger.' })
       } else {
         await api.createIncome(payload)
+        notifyConfirmedLedgerMutation('income')
         showToast({ title: 'Income recorded', description: 'Added to your ledger.' })
       }
 
@@ -224,6 +227,7 @@ export function IncomePage({ embedded = false }: { embedded?: boolean } = {}) {
     setDeleting(true)
     try {
       await api.deleteIncome(deleteTarget.id)
+      notifyConfirmedLedgerMutation('delete')
       showToast({ title: 'Income deleted', description: 'Removed from your ledger.' })
       setDeleteTarget(null)
       invalidate()
@@ -327,7 +331,7 @@ export function IncomePage({ embedded = false }: { embedded?: boolean } = {}) {
 
         <Panel className="mt-4 overflow-hidden">
           <div className="flex flex-col gap-2 border-b border-border p-3 sm:flex-row sm:items-center sm:p-4">
-            <label className="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-lg border border-border bg-surface px-3 focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/20">
+            <label className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-lg border border-border bg-surface px-3 focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/20 sm:h-9">
               <Search className="h-3.5 w-3.5 shrink-0 text-muted" aria-hidden="true" />
               <span className="sr-only">Search income</span>
               <input
@@ -355,7 +359,7 @@ export function IncomePage({ embedded = false }: { embedded?: boolean } = {}) {
               ) : null}
             </label>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="grid grid-cols-2 items-center gap-2 sm:flex sm:flex-wrap">
               <Select
                 value={selectedAccountId ?? ''}
                 onChange={(event) => {

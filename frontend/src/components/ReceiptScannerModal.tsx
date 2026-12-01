@@ -8,7 +8,6 @@ import {
   RefreshCw,
   Receipt,
   ScanLine,
-  Sparkles,
   Upload,
   Zap,
   X,
@@ -353,11 +352,10 @@ export function ReceiptScannerModal({ open, onClose, onParsed }: ReceiptScannerM
         {/* ===== AI SCAN MODE (applies to Camera, Upload, and Paste Text) ===== */}
         <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] p-3">
           <div className="flex items-center justify-between mb-2">
-            <span className="flex items-center gap-2 text-xs font-medium text-[var(--muted)]">
-              <Sparkles className="h-3.5 w-3.5 text-[var(--primary)]" aria-hidden />
-              AI scan mode
+            <span className="text-xs font-medium text-[var(--text)]">
+              Scan mode
             </span>
-            <span className="text-[10px] font-medium text-[var(--muted)] uppercase tracking-wider">
+            <span className="text-xs text-[var(--muted)]">
               Applies to all input modes
             </span>
           </div>
@@ -379,7 +377,7 @@ export function ReceiptScannerModal({ open, onClose, onParsed }: ReceiptScannerM
                       : 'text-[var(--muted)] hover:text-[var(--text)] hover:bg-[var(--surface-muted)]',
                   )}
                 >
-                  <span className="mb-0.5 font-bold">{label}</span>
+                  <span className="mb-0.5 font-medium">{label}</span>
                   <span className="text-[9px] text-[var(--muted)] leading-none">{desc}</span>
                 </button>
               )
@@ -444,10 +442,10 @@ export function ReceiptScannerModal({ open, onClose, onParsed }: ReceiptScannerM
                 className={cn('max-h-[360px] w-full object-contain transition', scanning && 'opacity-40 blur-[1px]')}
               />
               {scanning ? (
-                <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/35 backdrop-blur-md rounded-2xl">
+                <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 rounded-xl bg-black/70">
                   <div className="relative h-12 w-12">
                     <ScanLine className="h-10 w-10 animate-spin text-primary" aria-hidden />
-                    <div className="absolute -inset-px rounded-full border-2 border-primary/40 animate-ping" />
+                    <div className="pointer-events-none absolute inset-0 rounded-full border border-primary/40" />
                   </div>
                   <span className="text-sm font-medium text-white">{scanStep || 'Reading receipt…'}</span>
                   <span className="text-xs text-white/70">This can take a few seconds</span>
@@ -456,7 +454,7 @@ export function ReceiptScannerModal({ open, onClose, onParsed }: ReceiptScannerM
               <button
                 type="button"
                 onClick={handleRetake}
-                className="absolute right-3 top-3 z-20 flex h-9 w-9 items-center justify-center rounded-full bg-black/60 text-white backdrop-blur-md transition hover:bg-black/80"
+                className="absolute right-3 top-3 z-20 flex h-9 w-9 items-center justify-center rounded-full bg-black/70 text-white transition-colors hover:bg-black/85"
                 aria-label="Remove and retake image"
               >
                 <X className="h-4 w-4" aria-hidden />
@@ -520,10 +518,10 @@ export function ReceiptScannerModal({ open, onClose, onParsed }: ReceiptScannerM
 
                     {!cameraLoading ? (
                       <div className="pointer-events-none absolute inset-4 md:inset-8 rounded-[28px] border-2 border-dashed border-white/40 bg-black/10">
-                        <div className="absolute top-3 left-3 z-10 flex h-8 w-8 items-center justify-center rounded-md bg-black/60 text-white text-[10px] font-bold tracking-wider uppercase">
+                        <div className="absolute top-3 left-3 z-10 flex h-8 w-8 items-center justify-center rounded-md bg-black/70 text-white text-xs font-medium">
                           SCAN
                         </div>
-                        <div className="absolute bottom-3 right-3 z-10 flex h-8 w-8 items-center justify-center rounded-md bg-black/60 text-white text-[10px] font-bold tracking-wider uppercase">
+                        <div className="absolute bottom-3 right-3 z-10 flex h-8 w-8 items-center justify-center rounded-md bg-black/70 text-white text-xs font-medium">
                           RECEIPT
                         </div>
                         <div className="absolute top-3 left-3 w-3 h-3 border-t-2 border-l-2 border-white/60" />
@@ -540,7 +538,7 @@ export function ReceiptScannerModal({ open, onClose, onParsed }: ReceiptScannerM
                           const next = facingMode === 'environment' ? 'user' : 'environment'
                           void startCamera(next)
                         }}
-                        className="flex h-10 w-10 items-center justify-center rounded-full bg-white/20 text-white backdrop-blur-md transition hover:bg-white/30"
+                        className="flex h-10 w-10 items-center justify-center rounded-full bg-white/20 text-white transition-colors hover:bg-white/30"
                         title="Flip camera"
                         aria-label="Flip camera"
                         disabled={cameraLoading || !cameraActive}
@@ -552,10 +550,10 @@ export function ReceiptScannerModal({ open, onClose, onParsed }: ReceiptScannerM
                         type="button"
                         onClick={capturePhoto}
                         disabled={!cameraActive || capturing || cameraLoading}
-                        className="relative flex h-18 w-18 items-center justify-center rounded-full border-5 border-white bg-primary text-white shadow-lift transition hover:scale-105 active:scale-95 disabled:opacity-50"
+                        className="relative flex h-18 w-18 items-center justify-center rounded-full border-4 border-white bg-primary text-[#141415] shadow-lift transition-colors disabled:opacity-50"
                         aria-label="Take receipt photo"
                       >
-                        <div className="absolute inset-0 rounded-full border-4 border-white/40 animate-ping" />
+                        <div className="pointer-events-none absolute inset-0 rounded-full border-2 border-white/40" />
                         {capturing ? (
                           <div className="h-8 w-8 animate-spin rounded-full border-3 border-white/30 border-t-white" />
                         ) : (
@@ -578,7 +576,7 @@ export function ReceiptScannerModal({ open, onClose, onParsed }: ReceiptScannerM
                             }
                           }}
                           className={cn(
-                            'flex h-10 w-10 items-center justify-center rounded-full backdrop-blur-md transition',
+                            'flex h-10 w-10 items-center justify-center rounded-full bg-black/60 transition-colors',
                             torchOn ? 'bg-amber-400/90 text-navy' : 'bg-white/20 text-white hover:bg-white/30',
                           )}
                           title={torchOn ? 'Turn flash off' : 'Turn flash on'}
@@ -630,7 +628,7 @@ export function ReceiptScannerModal({ open, onClose, onParsed }: ReceiptScannerM
                 >
                   <div className="relative flex h-16 w-16 items-center justify-center rounded-2xl bg-primary-soft text-primary">
                     <ImageIcon className="h-8 w-8" aria-hidden />
-                    <div className="absolute -inset-px rounded-2xl border border-primary/30 animate-ping" />
+                    <div className="pointer-events-none absolute inset-0 rounded-xl border border-primary/30" />
                   </div>
                   <div>
                     <p className="text-sm font-semibold text-ink">Choose a receipt image</p>

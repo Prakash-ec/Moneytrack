@@ -3,10 +3,11 @@ import type { ReactNode } from 'react'
 import { RefreshCw, type LucideIcon } from 'lucide-react'
 
 import { Button } from '@/components/ui/Button'
+import { ScaleProgressBar, StateReveal } from '@/components/ui/motion'
 import { cn } from '@/utils/cn'
 
 export function Skeleton({ className }: { className?: string }) {
-  return <div className={cn('animate-pulse rounded-lg bg-line/50', className)} aria-hidden />
+  return <div className={cn('skeleton-shimmer rounded-lg bg-surface-muted/80', className)} aria-hidden />
 }
 
 export function CardSkeleton({ className }: { className?: string }) {
@@ -33,7 +34,7 @@ export function EmptyState({
   className?: string
 }) {
   return (
-    <div
+    <StateReveal
       className={cn(
         'flex flex-col items-center justify-center px-6 py-14 text-center sm:py-20',
         className,
@@ -42,10 +43,10 @@ export function EmptyState({
       <div className="flex h-16 w-16 items-center justify-center rounded-[1rem] border border-primary/20 bg-primary-soft text-primary">
         <Icon className="h-7 w-7" aria-hidden />
       </div>
-      <h3 className="mt-5 font-display text-xl font-semibold tracking-tight text-ink">{title}</h3>
+      <h3 className="mt-4 font-display text-[18px] font-medium tracking-tight text-text">{title}</h3>
       <p className="mt-2 max-w-sm text-sm leading-7 text-muted">{description}</p>
       {action ? <div className="mt-7">{action}</div> : null}
-    </div>
+    </StateReveal>
   )
 }
 
@@ -61,7 +62,7 @@ export function ErrorState({
   className?: string
 }) {
   return (
-    <div
+    <StateReveal
       className={cn(
         'flex flex-col items-center justify-center rounded-[1.25rem] border border-danger/25 bg-danger-soft/60 px-6 py-14 text-center',
         className,
@@ -70,7 +71,7 @@ export function ErrorState({
       <div className="flex h-14 w-14 items-center justify-center rounded-full bg-danger/15 text-danger">
         <RefreshCw className="h-6 w-6" aria-hidden />
       </div>
-      <h3 className="mt-5 font-display text-xl font-semibold tracking-tight text-ink">{title}</h3>
+      <h3 className="mt-4 font-display text-[18px] font-medium tracking-tight text-text">{title}</h3>
       <p className="mt-2 max-w-md text-sm leading-7 text-muted">
         {description ?? 'The request could not be completed. Check the backend and try again.'}
       </p>
@@ -80,7 +81,7 @@ export function ErrorState({
           Try again
         </Button>
       ) : null}
-    </div>
+    </StateReveal>
   )
 }
 
@@ -161,20 +162,21 @@ export function ProgressIndicator({
 
   return (
     <div className={cn('rounded-[1.25rem] border border-line bg-surface p-5 space-y-3', className)}>
-      <div className="flex items-center justify-between text-xs font-semibold text-ink">
+      <div className="flex items-center justify-between text-xs font-medium text-text">
         <span>{status}</span>
         {isMeasurable ? (
           <span className="text-primary font-mono">{completed} / {total} ({percentage}%)</span>
         ) : (
-          <span className="text-muted animate-pulse">Processing...</span>
+          <span className="text-muted">Processing...</span>
         )}
       </div>
 
       <div className="h-2 w-full overflow-hidden rounded-full bg-line/60">
-        {isMeasurable ? (
-          <div
-            className="h-full bg-gradient-to-r from-primary to-accent transition-all duration-300 rounded-full"
-            style={{ width: `${percentage}%` }}
+        {isMeasurable && percentage !== null ? (
+          <ScaleProgressBar
+            percent={percentage}
+            trackClassName="h-2 bg-transparent"
+            barClassName="bg-primary"
           />
         ) : (
           <div className="h-full w-1/3 bg-primary animate-[indeterminate_1.5s_infinite_linear] rounded-full" />
@@ -201,8 +203,8 @@ export function OfflineBanner() {
   if (!isOffline) return null
 
   return (
-    <div className="pointer-events-auto inline-flex items-center gap-2 rounded-full bg-slate-900/90 dark:bg-slate-800/90 backdrop-blur-md px-3.5 py-1.5 text-xs font-medium text-amber-300 border border-amber-500/30 shadow-lg">
-      <span className="h-2 w-2 rounded-full bg-amber-400 animate-ping" />
+    <div className="pointer-events-auto inline-flex items-center gap-2 rounded-lg border border-warning-border bg-surface-raised px-3 py-1.5 text-xs font-medium text-warning shadow-lift">
+      <span className="h-1.5 w-1.5 rounded-full bg-warning" />
       <span>Offline mode</span>
     </div>
   )
@@ -243,8 +245,8 @@ export function BackendWakingBanner() {
 
   if (recovered) {
     return (
-      <div className="pointer-events-auto inline-flex items-center gap-2 rounded-full bg-slate-900/90 dark:bg-slate-800/90 backdrop-blur-md px-3.5 py-1.5 text-xs font-medium text-emerald-300 border border-emerald-500/30 shadow-lg transition-all animate-fade-in">
-        <span className="h-2 w-2 rounded-full bg-emerald-400" />
+      <div className="pointer-events-auto inline-flex items-center gap-2 rounded-lg border border-positive-border bg-surface-raised px-3 py-1.5 text-xs font-medium text-positive shadow-lift animate-fade-in">
+        <span className="h-1.5 w-1.5 rounded-full bg-positive" />
         <span>Connected</span>
       </div>
     )
@@ -253,7 +255,7 @@ export function BackendWakingBanner() {
   if (!waking) return null
 
   return (
-    <div className="pointer-events-auto inline-flex items-center gap-2 rounded-full bg-slate-900/90 dark:bg-slate-800/90 backdrop-blur-md px-3.5 py-1.5 text-xs font-medium text-amber-300 border border-amber-500/30 shadow-lg animate-pulse">
+    <div className="pointer-events-auto inline-flex items-center gap-2 rounded-lg border border-warning-border bg-surface-raised px-3 py-1.5 text-xs font-medium text-warning shadow-lift">
       <RefreshCw className="h-3.5 w-3.5 animate-spin text-amber-400" />
       <span>Connecting to server...</span>
     </div>

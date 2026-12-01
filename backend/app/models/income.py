@@ -1,7 +1,16 @@
 from datetime import date, datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import BigInteger, CheckConstraint, Date, ForeignKey, Index, Integer, String, UniqueConstraint
+from sqlalchemy import (
+    BigInteger,
+    CheckConstraint,
+    Date,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    UniqueConstraint,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.time import utc_now
@@ -18,6 +27,7 @@ class Income(Base):
     __table_args__ = (
         CheckConstraint("amount_paise > 0", name="ck_incomes_amount_positive"),
         UniqueConstraint("user_id", "id", name="uq_incomes_user_id"),
+        UniqueConstraint("user_id", "idempotency_key", name="uq_incomes_user_idempotency_key"),
         Index("ix_incomes_date_id", "income_date", "id"),
         Index("ix_incomes_type_date", "income_type_id", "income_date"),
         Index("ix_incomes_account_date", "account_id", "income_date"),
@@ -44,7 +54,7 @@ class Income(Base):
     source: Mapped[str] = mapped_column(String(20), nullable=False, default="manual")  # manual, sms
     confidence: Mapped[str | None] = mapped_column(String(20), nullable=True, default="HIGH")
     idempotency_key: Mapped[str | None] = mapped_column(
-        String(255), nullable=True, unique=True, index=True
+        String(255), nullable=True, index=True
     )
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utc_now)
     updated_at: Mapped[datetime] = mapped_column(

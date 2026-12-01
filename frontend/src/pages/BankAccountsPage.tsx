@@ -27,7 +27,7 @@ import { useToast } from '@/providers/ToastProvider'
 import { api } from '@/services/api'
 import type { AccountType, BankAccount, BankAccountCreateInput } from '@/types/api'
 import { cn } from '@/utils/cn'
-import { formatINR, parseRupeesToPaise } from '@/utils/currency'
+import { formatINR, parseNonNegativeRupeesToPaise, parseRupeesToPaise } from '@/utils/currency'
 import { formatDate, todayIST } from '@/utils/dates'
 
 const ACCOUNT_TYPE_LABELS: Record<AccountType, string> = {
@@ -206,11 +206,11 @@ export function BankAccountsPage() {
   const handleReportBalance = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!reportingAccount) return
-    const balancePaise = parseRupeesToPaise(reportBalanceInput)
+    const balancePaise = parseNonNegativeRupeesToPaise(reportBalanceInput)
     if (balancePaise === null) {
       showToast({
         title: 'Invalid balance',
-        description: 'Enter an amount greater than zero.',
+        description: 'Enter a valid amount of ₹0 or greater.',
         variant: 'error',
       })
       return
@@ -449,7 +449,7 @@ export function BankAccountsPage() {
                       type="button"
                       onClick={() => handleRecalculate(account.id)}
                       disabled={recalculatingId === account.id}
-                      className="flex h-8 w-8 items-center justify-center rounded-md text-muted transition-colors hover:bg-surface-raised hover:text-text disabled:opacity-50"
+                      className="flex h-10 w-10 items-center justify-center rounded-md text-muted transition-colors hover:bg-surface-raised hover:text-text disabled:opacity-50 sm:h-8 sm:w-8"
                       aria-label={`Recalculate ${account.name} from its opening balance`}
                       title="Recalculate from ledger"
                     >
@@ -461,7 +461,7 @@ export function BankAccountsPage() {
                     <button
                       type="button"
                       onClick={() => openEditDialog(account)}
-                      className="flex h-8 w-8 items-center justify-center rounded-md text-muted transition-colors hover:bg-surface-raised hover:text-text"
+                      className="flex h-10 w-10 items-center justify-center rounded-md text-muted transition-colors hover:bg-surface-raised hover:text-text sm:h-8 sm:w-8"
                       aria-label={`Edit ${account.name}`}
                       title="Edit account"
                     >
@@ -470,7 +470,7 @@ export function BankAccountsPage() {
                     <button
                       type="button"
                       onClick={() => setDeleteTarget(account)}
-                      className="flex h-8 w-8 items-center justify-center rounded-md text-muted transition-colors hover:bg-danger-soft hover:text-danger"
+                      className="flex h-10 w-10 items-center justify-center rounded-md text-muted transition-colors hover:bg-danger-soft hover:text-danger sm:h-8 sm:w-8"
                       aria-label={`Delete ${account.name}`}
                       title="Delete account"
                     >

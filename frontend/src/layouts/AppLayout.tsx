@@ -1,7 +1,5 @@
 import {
-  ArrowDownLeft,
   ArrowLeftRight,
-  ArrowRight,
   Bell,
   Building2,
   Camera,
@@ -18,15 +16,19 @@ import {
   ShieldCheck,
   Sun,
   Tags,
-  Wifi,
+  Target,
   WifiOff,
 } from 'lucide-react'
-import { useCallback, useEffect, useState } from 'react'
+import { AnimatePresence, LayoutGroup, motion } from 'motion/react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 
+import { BrandLogo } from '@/components/BrandLogo'
 import { CommandPalette } from '@/components/CommandPalette'
 import { useExpenseDialog } from '@/components/ExpenseDialogProvider'
+import { Button } from '@/components/ui/Button'
 import { Modal } from '@/components/ui/Modal'
+import { EASE_OUT, SPRING_INDICATOR, SPRING_SNAP } from '@/components/ui/motion'
 import { BackendWakingBanner, OfflineBanner } from '@/components/ui/States'
 import { useOnlineStatus } from '@/hooks/useOnlineStatus'
 import { useAuth } from '@/providers/AuthProvider'
@@ -45,168 +47,117 @@ interface NavItem {
   label: string
   icon: typeof LayoutDashboard
   end?: boolean
-  description: string
+  count?: number
 }
 
-const PRIMARY_NAV: NavItem[] = [
-  { to: '/', label: 'Overview', icon: LayoutDashboard, end: true, description: 'Balance and activity' },
-  { to: '/transactions', label: 'Transactions', icon: ArrowLeftRight, description: 'Expenses, income, transfers' },
-  { to: '/bank-accounts', label: 'Accounts', icon: Building2, description: 'Balances and reconciliation' },
-  { to: '/analytics', label: 'Analytics', icon: PieChart, description: 'Trends and breakdowns' },
-]
-
-const MANAGE_NAV: NavItem[] = [
-  { to: '/sms-review', label: 'SMS review', icon: MessageSquareText, description: 'Review detected payments' },
-  { to: '/expense-types', label: 'Categories', icon: Tags, description: 'Expense and income types' },
-]
-
-const SYSTEM_NAV: NavItem[] = [
-  { to: '/settings', label: 'Settings', icon: Settings, description: 'Preferences and data' },
-  { to: '/security', label: 'Security', icon: ShieldCheck, description: 'Alerts and fraud guidance' },
-  { to: '/notifications', label: 'Notifications', icon: Bell, description: 'Alerts and reports' },
-]
-
-const ALL_NAV = [...PRIMARY_NAV, ...MANAGE_NAV, ...SYSTEM_NAV]
-
-function Brand() {
+function SidebarBrand({ onScan }: { onScan: () => void }) {
   const navigate = useNavigate()
   return (
-    <button
-      type="button"
-      onClick={() => navigate('/')}
-      className="group flex items-center gap-2.5 rounded-lg px-1.5 py-1 text-left focus-visible:outline-none"
-      aria-label="MoneyTrack home"
-    >
-      <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-[10px] border border-primary-border bg-primary-soft">
-        <img
-          src="/branding/moneytrack-icon.svg"
-          className="h-7 w-7 object-contain"
-          alt=""
-          aria-hidden="true"
-        />
-      </span>
-      <span className="min-w-0">
-        <span className="block truncate font-display text-[15px] font-semibold leading-tight tracking-[-0.02em] text-text">
+    <div className="flex items-center justify-between gap-2 px-1">
+      <button
+        type="button"
+        onClick={() => navigate('/')}
+        className="flex min-w-0 items-center gap-2.5 rounded-lg py-1 text-left focus-visible:outline-none"
+        aria-label="MoneyTrack home"
+      >
+        <BrandLogo variant="icon" size={24} />
+        <span className="truncate font-display text-[16px] font-medium leading-none tracking-[-0.02em] text-text">
           MoneyTrack
         </span>
-        <span className="mt-0.5 block text-[11px] font-medium leading-none text-muted">
-          Private ledger
-        </span>
-      </span>
-    </button>
+      </button>
+      <button
+        type="button"
+        onClick={onScan}
+        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted transition-colors hover:bg-surface hover:text-text"
+        aria-label="Scan receipt"
+        title="Scan receipt"
+      >
+        <Camera className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
+      </button>
+    </div>
   )
 }
 
 function NavSection({
   label,
   items,
-  smsCount,
 }: {
   label: string
   items: NavItem[]
-  smsCount: number
 }) {
   return (
-    <div className="space-y-1">
-      <p className="px-3 pb-1 text-[11px] font-medium text-muted">{label}</p>
-      {items.map((item) => (
-        <NavLink
-          key={item.to}
-          to={item.to}
-          end={item.end}
-          className={({ isActive }) =>
-            cn(
-              'group relative flex h-9 items-center gap-2.5 rounded-lg px-3 text-[13px] font-medium transition-colors',
-              isActive
-                ? 'bg-primary-soft text-primary'
-                : 'text-muted hover:bg-surface-raised hover:text-text',
-            )
-          }
-        >
-          {({ isActive }) => (
-            <>
-              <span
-                aria-hidden="true"
-                className={cn(
-                  'absolute left-0 top-1/2 h-4 w-[3px] -translate-y-1/2 rounded-full bg-primary transition-opacity',
-                  isActive ? 'opacity-100' : 'opacity-0',
-                )}
-              />
-              <item.icon className="h-[18px] w-[18px] shrink-0" strokeWidth={1.75} aria-hidden="true" />
-              <span className="flex-1 truncate">{item.label}</span>
-              {item.to === '/sms-review' && smsCount > 0 ? (
-                <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-[10px] font-semibold text-primary-contrast">
-                  {smsCount > 9 ? '9+' : smsCount}
+    <div>
+      <p className="mb-2 px-3 text-[12px] font-normal text-subtle">{label}</p>
+      <div className="space-y-1">
+        {items.map((item) => (
+          <NavLink
+            key={item.to}
+            to={item.to}
+            end={item.end}
+            className={({ isActive }) =>
+              cn(
+                'relative flex h-9 items-center gap-2.5 rounded-lg border px-3 text-[14px] transition-colors active:scale-[0.99]',
+                isActive
+                  ? 'border-transparent font-medium text-text'
+                  : 'border-transparent font-normal text-muted hover:bg-surface hover:text-text',
+              )
+            }
+          >
+            {({ isActive }) => (
+              <>
+                {isActive ? (
+                  <motion.span
+                    layoutId="sidebar-active-pill"
+                    transition={SPRING_INDICATOR}
+                    className="pointer-events-none absolute inset-0 rounded-lg border border-border bg-surface-raised shadow-highlight"
+                    aria-hidden="true"
+                  />
+                ) : null}
+                <span className="relative z-10 flex w-4 shrink-0 items-center justify-center">
+                  <item.icon className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
                 </span>
-              ) : null}
-            </>
-          )}
-        </NavLink>
-      ))}
+                <span className="relative z-10 flex-1 truncate">{item.label}</span>
+                {item.count !== undefined && item.count > 0 ? (
+                  <span className="relative z-10 font-mono text-[12px] tabular-nums text-subtle">
+                    {item.count > 99 ? '99+' : item.count}
+                  </span>
+                ) : null}
+              </>
+            )}
+          </NavLink>
+        ))}
+      </div>
     </div>
   )
 }
 
-function DatabaseStatus() {
-  const [state, setState] = useState({ provider: 'sqlite', connected: true })
-
-  useEffect(() => {
-    let active = true
-    const load = async () => {
-      try {
-        const res = await api.databaseHealth()
-        if (active) setState({ provider: res.provider || 'sqlite', connected: res.connected })
-      } catch {
-        try {
-          const fallback = await api.health()
-          if (active) {
-            setState({
-              provider: fallback.provider || 'sqlite',
-              connected: fallback.database === 'connected',
-            })
-          }
-        } catch {
-          if (active) setState({ provider: 'unknown', connected: false })
-        }
-      }
-    }
-    void load()
-    return () => {
-      active = false
-    }
-  }, [])
-
-  const label = !state.connected
-    ? 'Database offline'
-    : state.provider === 'neon'
-      ? 'Neon PostgreSQL'
-      : state.provider === 'postgresql'
-        ? 'PostgreSQL'
-        : 'Local SQLite'
-
-  return (
-    <div className="flex items-center justify-between gap-2 rounded-lg border border-border bg-surface px-3 py-2">
-      <span className="min-w-0">
-        <span className="block truncate text-[11px] font-medium text-text">{label}</span>
-        <span className="block text-[10px] text-muted">
-          {state.connected ? 'Encrypted at rest' : 'Connection lost'}
-        </span>
-      </span>
-      <span
-        className={cn(
-          'h-1.5 w-1.5 shrink-0 rounded-full',
-          state.connected ? 'bg-primary' : 'bg-danger',
-        )}
-        aria-label={state.connected ? 'Connected' : 'Disconnected'}
-      />
-    </div>
-  )
-}
-
-function Sidebar({ smsCount }: { smsCount: number }) {
+function Sidebar({
+  smsCount,
+  unreadCount,
+  onOpenSearch,
+}: {
+  smsCount: number
+  unreadCount: number
+  onOpenSearch: () => void
+}) {
   const { user, logout } = useAuth()
-  const { openCreate, openScanReceipt } = useExpenseDialog()
-  const navigate = useNavigate()
+  const { openScanReceipt } = useExpenseDialog()
+
+  const primaryNav: NavItem[] = [
+    { to: '/', label: 'Overview', icon: LayoutDashboard, end: true },
+    { to: '/transactions', label: 'Transactions', icon: ArrowLeftRight },
+    { to: '/budgets', label: 'Budgets', icon: Target },
+    { to: '/analytics', label: 'Reports', icon: PieChart },
+    { to: '/bank-accounts', label: 'Accounts', icon: Building2 },
+  ]
+
+  const secondaryNav: NavItem[] = [
+    { to: '/expense-types', label: 'Categories', icon: Tags },
+    { to: '/sms-review', label: 'SMS review', icon: MessageSquareText, count: smsCount },
+    { to: '/security', label: 'Security', icon: ShieldCheck },
+    { to: '/notifications', label: 'Notifications', icon: Bell, count: unreadCount },
+    { to: '/settings', label: 'Settings', icon: Settings },
+  ]
 
   const handleLogout = () => {
     const pending = getOfflineQueue(user?.id).length
@@ -230,71 +181,83 @@ function Sidebar({ smsCount }: { smsCount: number }) {
 
   return (
     <aside
-      className="fixed inset-y-0 left-0 z-30 hidden w-[252px] flex-col border-r border-border bg-[var(--sidebar)] px-4 pb-4 pt-5 lg:flex"
+      className="fixed inset-y-0 left-0 z-30 hidden w-[256px] flex-col border-r border-border bg-sidebar px-4 pb-4 pt-5 lg:flex"
       aria-label="Sidebar"
     >
-      <div className="flex items-center justify-between gap-2 px-1">
-        <Brand />
-        <button
-          type="button"
-          onClick={() => openScanReceipt()}
-          className="flex h-8 w-8 items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-raised hover:text-text"
-          aria-label="Scan a receipt"
-          title="Scan a receipt"
-        >
-          <Camera className="h-4 w-4" aria-hidden="true" />
-        </button>
-      </div>
+      <SidebarBrand onScan={() => openScanReceipt()} />
 
       <button
         type="button"
-        onClick={() => openCreate()}
-        className="mt-5 inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-primary px-3 text-[13px] font-semibold text-primary-contrast shadow-sm transition-colors hover:bg-primary-hover"
+        onClick={onOpenSearch}
+        className="mt-4 flex h-9 w-full items-center justify-between gap-2 rounded-lg border border-border bg-surface px-3 text-[13px] text-muted transition-colors hover:border-border-strong hover:text-text"
+        aria-label="Search transactions and commands"
       >
-        <Plus className="h-4 w-4" aria-hidden="true" />
-        Add expense
+        <span className="flex items-center gap-2">
+          <Search className="h-4 w-4 text-subtle" strokeWidth={1.5} aria-hidden="true" />
+          <span>Search</span>
+        </span>
+        <span className="flex items-center gap-1">
+          <kbd className="flex h-5 min-w-5 items-center justify-center rounded border border-border bg-surface-raised px-1 font-mono text-[11px] text-subtle">
+            ⌘
+          </kbd>
+          <kbd className="flex h-5 min-w-5 items-center justify-center rounded border border-border bg-surface-raised px-1 font-mono text-[11px] text-subtle">
+            K
+          </kbd>
+        </span>
       </button>
 
-      <nav className="mt-6 flex flex-1 flex-col gap-5 overflow-y-auto" aria-label="Main navigation">
-        <NavSection label="Main" items={PRIMARY_NAV} smsCount={smsCount} />
-        <NavSection label="Manage" items={MANAGE_NAV} smsCount={smsCount} />
-        <NavSection label="System" items={SYSTEM_NAV} smsCount={smsCount} />
-      </nav>
+      <LayoutGroup id="sidebar-nav">
+        <nav className="mt-6 flex flex-1 flex-col gap-6 overflow-y-auto" aria-label="Main navigation">
+          <NavSection label="Navigation" items={primaryNav} />
+          <NavSection label="Ledger" items={secondaryNav} />
+        </nav>
+      </LayoutGroup>
 
-      <div className="mt-4 space-y-2.5">
-        <DatabaseStatus />
-        <div className="flex items-center gap-2.5 rounded-lg px-1 py-1">
-          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-surface-raised text-[11px] font-semibold text-muted">
+      <div className="mt-4 border-t border-border pt-4">
+        <div className="flex items-center gap-2.5 rounded-lg px-2 py-1.5">
+          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-border bg-surface-raised font-mono text-[11px] font-medium text-muted">
             {initials || 'MT'}
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-xs font-medium text-text">
+            <span className="block truncate text-[13px] font-medium leading-tight text-text">
               {user?.full_name || 'Your account'}
             </span>
-            <span className="block truncate text-[11px] text-muted">{user?.email}</span>
+            <span className="block truncate text-[11px] text-subtle">{user?.email}</span>
           </span>
           <button
             type="button"
             onClick={handleLogout}
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted transition-colors hover:bg-danger-soft hover:text-danger"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted transition-colors hover:bg-danger-soft hover:text-danger"
             aria-label="Sign out"
             title="Sign out"
           >
-            <LogOut className="h-4 w-4" aria-hidden="true" />
+            <LogOut className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
           </button>
         </div>
-        <button
-          type="button"
-          onClick={() => navigate('/settings')}
-          className="flex w-full items-center gap-2 rounded-lg px-1 py-1 text-[11px] font-medium text-muted transition-colors hover:text-text"
-        >
-          <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-          Privacy-first · local data
-        </button>
       </div>
     </aside>
   )
 }
+
+const ALL_NAV_META: Array<{ to: string; label: string; icon: typeof LayoutDashboard; end?: boolean }> = [
+  { to: '/', label: 'Overview', icon: LayoutDashboard, end: true },
+  { to: '/transactions', label: 'Transactions', icon: ArrowLeftRight },
+  { to: '/expenses', label: 'Expenses', icon: ArrowLeftRight },
+  { to: '/income', label: 'Income', icon: ArrowLeftRight },
+  { to: '/transfers', label: 'Transfers', icon: ArrowLeftRight },
+  { to: '/budgets', label: 'Budgets', icon: Target },
+  { to: '/analytics', label: 'Reports', icon: PieChart },
+  { to: '/breakdown', label: 'Breakdown', icon: PieChart },
+  { to: '/trends', label: 'Trends', icon: PieChart },
+  { to: '/weekly-report', label: 'Weekly report', icon: PieChart },
+  { to: '/bank-accounts', label: 'Accounts', icon: Building2 },
+  { to: '/expense-types', label: 'Categories', icon: Tags },
+  { to: '/sms-review', label: 'SMS review', icon: MessageSquareText },
+  { to: '/security', label: 'Security', icon: ShieldCheck },
+  { to: '/notifications', label: 'Notifications', icon: Bell },
+  { to: '/settings', label: 'Settings', icon: Settings },
+  { to: '/scanner', label: 'Scan receipt', icon: Camera },
+]
 
 function Topbar({
   onOpenSearch,
@@ -309,11 +272,12 @@ function Topbar({
   const navigate = useNavigate()
   const online = useOnlineStatus()
   const { theme, setTheme, resolvedTheme } = useTheme()
+  const { openCreate } = useExpenseDialog()
 
   const current =
-    ALL_NAV.find((item) =>
+    ALL_NAV_META.find((item) =>
       item.end ? location.pathname === item.to : location.pathname.startsWith(item.to),
-    ) ?? ALL_NAV[0]
+    ) ?? ALL_NAV_META[0]
 
   const toggleTheme = () => {
     if (theme === 'system') setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')
@@ -321,100 +285,103 @@ function Topbar({
   }
 
   return (
-    <header className="sticky top-0 z-20 flex h-[60px] items-center justify-between gap-3 border-b border-border bg-bg px-4 sm:px-6 lg:px-8">
-      <div className="flex min-w-0 items-center gap-3">
+    <header className="sticky top-0 z-20 flex min-h-[56px] select-none items-center justify-between gap-2 border-b border-border bg-bg pb-2 pt-[max(0.5rem,env(safe-area-inset-top))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] sm:px-6 lg:h-[56px] lg:px-8 lg:py-0">
+      <div className="flex min-w-0 items-center gap-2.5">
         <button
           type="button"
           onClick={() => navigate('/')}
-          className="flex items-center gap-2 rounded-lg lg:hidden"
+          className="flex min-h-[40px] items-center gap-2 rounded-lg pr-1 touch-manipulation lg:min-h-0 lg:hidden"
           aria-label="MoneyTrack home"
         >
-          <span className="flex h-7 w-7 items-center justify-center overflow-hidden rounded-md border border-primary-border bg-primary-soft">
-            <img src="/branding/moneytrack-icon.svg" className="h-5 w-5 object-contain" alt="" aria-hidden="true" />
+          <BrandLogo variant="icon" size={22} />
+          <span className="font-display text-[15px] font-medium tracking-[-0.02em] text-text">
+            MoneyTrack
           </span>
-          <span className="font-display text-sm font-semibold tracking-[-0.02em] text-text">MoneyTrack</span>
         </button>
-        <div className="hidden min-w-0 lg:block">
-          <p className="truncate text-[11px] font-medium text-muted">MoneyTrack</p>
-          <h1 className="truncate font-display text-[15px] font-semibold leading-tight tracking-[-0.02em] text-text">
-            {current.label}
-          </h1>
+
+        <div className="hidden min-w-0 items-center gap-2 lg:flex">
+          <current.icon className="h-4 w-4 text-muted" strokeWidth={1.5} aria-hidden="true" />
+          <span className="truncate text-[13px] font-medium text-text">{current.label}</span>
         </div>
-        <span className="truncate text-sm font-medium text-muted lg:hidden">{current.label}</span>
+
+        <span className="truncate text-[13px] text-muted lg:hidden">{current.label}</span>
       </div>
 
       <div className="flex shrink-0 items-center gap-1 sm:gap-2">
         <button
           type="button"
           onClick={onOpenSearch}
-          className="hidden h-9 items-center gap-2 rounded-lg border border-border bg-surface px-3 text-xs text-muted transition-colors hover:border-border-strong hover:text-text md:inline-flex"
-          aria-label="Search transactions and commands"
-        >
-          <Search className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>Search</span>
-          <kbd className="ml-1 rounded border border-border bg-surface-raised px-1.5 py-0.5 font-mono text-[10px] text-muted">
-            ⌘K
-          </kbd>
-        </button>
-        <button
-          type="button"
-          onClick={onOpenSearch}
-          className="flex h-9 w-9 items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-raised hover:text-text md:hidden"
+          className="flex h-10 w-10 items-center justify-center rounded-md text-muted transition-colors touch-manipulation hover:bg-surface-raised hover:text-text lg:hidden"
           aria-label="Search"
         >
-          <Search className="h-4 w-4" aria-hidden="true" />
+          <Search className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
         </button>
 
-        <span
-          className={cn(
-            'hidden items-center gap-1.5 rounded-full border px-2 py-1 text-[11px] font-medium sm:inline-flex',
-            online
-              ? 'border-primary-border bg-primary-soft text-primary'
-              : 'border-warning-border bg-warning-soft text-warning',
-          )}
-          title={online ? 'Connected' : 'Offline — changes queue locally'}
-        >
-          {online ? <Wifi className="h-3 w-3" aria-hidden="true" /> : <WifiOff className="h-3 w-3" aria-hidden="true" />}
-          {online ? 'Online' : 'Offline'}
-        </span>
+        {!online ? (
+          <span className="hidden items-center gap-1.5 rounded-md border border-warning-border bg-warning-soft px-2 py-1 text-[12px] text-warning sm:inline-flex">
+            <WifiOff className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+            Offline
+          </span>
+        ) : null}
 
         {smsCount > 0 ? (
           <Link
             to="/sms-review"
-            className="relative flex h-9 w-9 items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-raised hover:text-text"
+            className="relative flex h-10 w-10 items-center justify-center rounded-md text-muted transition-colors touch-manipulation hover:bg-surface-raised hover:text-text lg:h-8 lg:w-8"
             aria-label={`${smsCount} payments awaiting review`}
             title={`${smsCount} payments awaiting review`}
           >
-            <MessageSquareText className="h-4 w-4" aria-hidden="true" />
-            <span className="absolute right-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[9px] font-bold text-primary-contrast">
-              {smsCount > 9 ? '9+' : smsCount}
-            </span>
+            <MessageSquareText className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
+            <span className="absolute right-2 top-2 h-1.5 w-1.5 rounded-full bg-primary lg:right-1.5 lg:top-1.5" />
           </Link>
         ) : null}
 
         <Link
           to="/notifications"
-          className="relative flex h-9 w-9 items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-raised hover:text-text"
+          className="relative flex h-10 w-10 items-center justify-center rounded-md text-muted transition-colors touch-manipulation hover:bg-surface-raised hover:text-text lg:h-8 lg:w-8"
           aria-label="Notifications"
           title="Notifications"
         >
-          <Bell className="h-4 w-4" aria-hidden="true" />
+          <Bell className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
           {unreadCount > 0 ? (
-            <span className="absolute right-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-danger px-1 text-[9px] font-bold text-white">
-              {unreadCount > 9 ? '9+' : unreadCount}
-            </span>
+            <span className="absolute right-2 top-2 h-1.5 w-1.5 rounded-full bg-danger lg:right-1.5 lg:top-1.5" />
           ) : null}
         </Link>
 
         <button
           type="button"
           onClick={toggleTheme}
-          className="flex h-9 w-9 items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-raised hover:text-text"
+          className="flex h-10 w-10 items-center justify-center rounded-md text-muted transition-colors touch-manipulation hover:bg-surface-raised hover:text-text active:scale-95 lg:h-8 lg:w-8"
           aria-label="Toggle colour theme"
           title="Toggle colour theme"
         >
-          {resolvedTheme === 'dark' ? <Sun className="h-4 w-4" aria-hidden="true" /> : <Moon className="h-4 w-4" aria-hidden="true" />}
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.span
+              key={resolvedTheme}
+              initial={{ opacity: 0, rotate: -20, scale: 0.8 }}
+              animate={{ opacity: 1, rotate: 0, scale: 1 }}
+              exit={{ opacity: 0, rotate: 20, scale: 0.8 }}
+              transition={{ duration: 0.14, ease: EASE_OUT }}
+              className="flex items-center justify-center"
+            >
+              {resolvedTheme === 'dark' ? (
+                <Sun className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
+              ) : (
+                <Moon className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
+              )}
+            </motion.span>
+          </AnimatePresence>
         </button>
+
+        <Button
+          variant="primary"
+          size="sm"
+          onClick={() => openCreate()}
+          className="hidden sm:inline-flex"
+        >
+          <Plus className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+          <span>Add expense</span>
+        </Button>
       </div>
     </header>
   )
@@ -434,57 +401,105 @@ function MobileNav({
   const { openCreate } = useExpenseDialog()
   const itemClass = ({ isActive }: { isActive: boolean }) =>
     cn(
-      'flex h-full flex-col items-center justify-center gap-1 text-[10px] font-medium transition-colors',
-      isActive ? 'text-primary' : 'text-muted',
+      'relative flex h-full flex-col items-center justify-center gap-1 text-[11px] transition-colors',
+      isActive ? 'font-medium text-text' : 'font-normal text-muted',
     )
 
   return (
-    <nav
-      className="fixed inset-x-0 bottom-0 z-40 grid h-[calc(62px+env(safe-area-inset-bottom))] grid-cols-5 border-t border-border bg-surface px-1 pb-[env(safe-area-inset-bottom)] lg:hidden"
-      aria-label="Mobile navigation"
-    >
-      <NavLink to="/" end className={itemClass}>
-        <LayoutDashboard className="h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" />
-        <span>Overview</span>
-      </NavLink>
-      <NavLink to="/transactions" className={itemClass}>
-        <ArrowLeftRight className="h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" />
-        <span>Ledger</span>
-      </NavLink>
+    <LayoutGroup id="mobile-nav">
+      <nav
+        className="fixed inset-x-0 bottom-0 z-40 grid min-h-[calc(62px+env(safe-area-inset-bottom))] select-none grid-cols-5 border-t border-border bg-sidebar pb-[env(safe-area-inset-bottom)] pl-[max(0.25rem,env(safe-area-inset-left))] pr-[max(0.25rem,env(safe-area-inset-right))] touch-manipulation lg:hidden"
+        aria-label="Mobile navigation"
+      >
+        <NavLink to="/" end className={itemClass}>
+          {({ isActive }) => (
+            <>
+              {isActive ? (
+                <motion.span
+                  layoutId="mobile-nav-indicator"
+                  transition={SPRING_INDICATOR}
+                  className="absolute top-0 h-[2px] w-7 rounded-full bg-primary"
+                  aria-hidden="true"
+                />
+              ) : null}
+              <LayoutDashboard className="h-[18px] w-[18px]" strokeWidth={1.5} aria-hidden="true" />
+              <span>Overview</span>
+            </>
+          )}
+        </NavLink>
+        <NavLink to="/transactions" className={itemClass}>
+          {({ isActive }) => (
+            <>
+              {isActive ? (
+                <motion.span
+                  layoutId="mobile-nav-indicator"
+                  transition={SPRING_INDICATOR}
+                  className="absolute top-0 h-[2px] w-7 rounded-full bg-primary"
+                  aria-hidden="true"
+                />
+              ) : null}
+              <ArrowLeftRight className="h-[18px] w-[18px]" strokeWidth={1.5} aria-hidden="true" />
+              <span>Ledger</span>
+            </>
+          )}
+        </NavLink>
 
-      <div className="relative flex items-center justify-center">
+        <div className="relative flex items-center justify-center">
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.92 }}
+            transition={SPRING_SNAP}
+            onClick={() => openCreate()}
+            className="flex h-11 w-11 items-center justify-center rounded-full border border-border bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] shadow-lift transition-colors"
+            aria-label="Add expense"
+          >
+            <Plus className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
+          </motion.button>
+        </div>
+
+        <NavLink to="/budgets" className={itemClass}>
+          {({ isActive }) => (
+            <>
+              {isActive ? (
+                <motion.span
+                  layoutId="mobile-nav-indicator"
+                  transition={SPRING_INDICATOR}
+                  className="absolute top-0 h-[2px] w-7 rounded-full bg-primary"
+                  aria-hidden="true"
+                />
+              ) : null}
+              <Target className="h-[18px] w-[18px]" strokeWidth={1.5} aria-hidden="true" />
+              <span>Budgets</span>
+            </>
+          )}
+        </NavLink>
+
         <button
           type="button"
-          onClick={() => openCreate()}
-          className="absolute -top-5 flex h-12 w-12 items-center justify-center rounded-full border-4 border-bg bg-primary text-primary-contrast shadow-[0_6px_18px_rgba(15,23,42,0.18)] transition-colors hover:bg-primary-hover"
-          aria-label="Add expense"
+          onClick={onMore}
+          className={cn(
+            'relative flex h-full flex-col items-center justify-center gap-1 text-[11px] transition-colors active:scale-95',
+            moreActive ? 'font-medium text-text' : 'font-normal text-muted',
+          )}
         >
-          <Plus className="h-5 w-5" aria-hidden="true" />
+          {moreActive ? (
+            <motion.span
+              layoutId="mobile-nav-indicator"
+              transition={SPRING_INDICATOR}
+              className="absolute top-0 h-[2px] w-7 rounded-full bg-primary"
+              aria-hidden="true"
+            />
+          ) : null}
+          <span className="relative">
+            <MoreHorizontal className="h-[18px] w-[18px]" strokeWidth={1.5} aria-hidden="true" />
+            {smsCount > 0 || unreadCount > 0 ? (
+              <span className="absolute -right-1.5 -top-1 h-1.5 w-1.5 rounded-full bg-danger" aria-hidden="true" />
+            ) : null}
+          </span>
+          <span>More</span>
         </button>
-      </div>
-
-      <NavLink to="/sms-review" className={itemClass}>
-        <span className="relative">
-          <MessageSquareText className="h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" />
-          {smsCount > 0 ? (
-            <span className="absolute -right-2 -top-1.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-primary px-0.5 text-[8px] font-bold text-primary-contrast">
-              {smsCount > 9 ? '9+' : smsCount}
-            </span>
-          ) : null}
-        </span>
-        <span>Review</span>
-      </NavLink>
-
-      <button type="button" onClick={onMore} className={cn('flex h-full flex-col items-center justify-center gap-1 text-[10px] font-medium', moreActive ? 'text-primary' : 'text-muted')}>
-        <span className="relative">
-          <MoreHorizontal className="h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" />
-          {unreadCount > 0 ? (
-            <span className="absolute -right-2 -top-1.5 h-2 w-2 rounded-full bg-danger" aria-hidden="true" />
-          ) : null}
-        </span>
-        <span>More</span>
-      </button>
-    </nav>
+      </nav>
+    </LayoutGroup>
   )
 }
 
@@ -502,9 +517,17 @@ export function AppLayout() {
   const [commandOpen, setCommandOpen] = useState(false)
   const [moreOpen, setMoreOpen] = useState(false)
 
-  const moreActive = ['/income', '/transfers', '/breakdown', '/expense-types', '/trends', '/security', '/sms-review', '/notifications', '/settings'].some(
-    (path) => location.pathname.startsWith(path),
-  )
+  const moreActive = [
+    '/income',
+    '/transfers',
+    '/breakdown',
+    '/expense-types',
+    '/trends',
+    '/security',
+    '/sms-review',
+    '/notifications',
+    '/settings',
+  ].some((path) => location.pathname.startsWith(path))
 
   const checkNotifications = useCallback(async () => {
     if (!online || !user) return
@@ -546,7 +569,9 @@ export function AppLayout() {
     try {
       const res = await SmsPlugin.getPendingTransactions()
       setSmsCount(
-        res.items.filter((item) => item.status === 'PENDING_REVIEW' || item.status === 'READY_TO_SYNC').length,
+        res.items.filter(
+          (item) => item.status === 'PENDING_REVIEW' || item.status === 'READY_TO_SYNC',
+        ).length,
       )
     } catch {
       /* web or plugin unavailable */
@@ -585,14 +610,26 @@ export function AppLayout() {
         invalidate()
       }
     } catch {
-      showToast({ title: 'Sync failed', description: 'Your transactions remain saved on this device.', variant: 'error' })
+      showToast({
+        title: 'Sync failed',
+        description: 'Your transactions remain saved on this device.',
+        variant: 'error',
+      })
     } finally {
       setSyncingOffline(false)
     }
   }, [user?.id, showToast, invalidate])
 
+  const autoSyncedOnOnlineRef = useRef(false)
   useEffect(() => {
-    if (online && offlineCount > 0 && !syncingOffline) void handleSyncOffline()
+    if (!online || offlineCount === 0) {
+      autoSyncedOnOnlineRef.current = false
+      return
+    }
+    if (!autoSyncedOnOnlineRef.current && !syncingOffline) {
+      autoSyncedOnOnlineRef.current = true
+      void handleSyncOffline()
+    }
   }, [online, offlineCount, syncingOffline, handleSyncOffline])
 
   useEffect(() => {
@@ -602,43 +639,52 @@ export function AppLayout() {
 
   return (
     <div className="min-h-dvh bg-bg text-text">
-      <div className="pointer-events-none fixed left-1/2 top-3 z-[100] flex -translate-x-1/2 flex-col items-center gap-1.5">
+      <div className="pointer-events-none fixed left-1/2 top-3 z-[100] flex -translate-x-1/2 flex-col items-center gap-2">
         <BackendWakingBanner />
         <OfflineBanner />
       </div>
 
       <a
         href="#main-content"
-        className="sr-only z-[100] rounded-lg bg-primary px-3 py-2 text-white focus:not-sr-only focus:fixed focus:left-4 focus:top-4"
+        className="sr-only z-[100] rounded-lg bg-[var(--btn-primary-bg)] px-3 py-2 text-[var(--btn-primary-text)] focus:not-sr-only focus:fixed focus:left-4 focus:top-4"
       >
         Skip to content
       </a>
 
-      <Sidebar smsCount={smsCount} />
+      <Sidebar
+        smsCount={smsCount}
+        unreadCount={unreadCount}
+        onOpenSearch={() => setCommandOpen(true)}
+      />
 
-      <div className="lg:pl-[252px]">
+      <div className="lg:pl-[256px]">
         <Topbar onOpenSearch={() => setCommandOpen(true)} unreadCount={unreadCount} smsCount={smsCount} />
 
         {!online ? (
-          <div className="flex items-center justify-center gap-2 border-b border-warning-border bg-warning-soft px-4 py-2 text-[11px] font-medium text-warning">
-            <WifiOff className="h-3.5 w-3.5" aria-hidden="true" />
+          <div className="flex items-center justify-center gap-2 border-b border-warning-border bg-warning-soft px-4 py-2 text-[12px] text-warning">
+            <WifiOff className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
             Offline. New transactions are saved on this device and sync automatically.
           </div>
         ) : null}
 
         {offlineCount > 0 ? (
-          <div className="flex items-center justify-between gap-3 border-b border-primary-border bg-primary-soft px-4 py-2 text-[11px] text-primary sm:px-6 lg:px-8">
-            <span className="flex min-w-0 items-center gap-2 font-medium">
-              <RefreshCw className={cn('h-3.5 w-3.5 shrink-0', syncingOffline && 'animate-spin')} aria-hidden="true" />
-              <span className="truncate">
-                {offlineCount} transaction{offlineCount === 1 ? '' : 's'} waiting to sync
+          <div className="flex items-center justify-between gap-3 border-b border-border bg-surface px-4 py-2 text-[12px] text-text sm:px-6 lg:px-8">
+            <span className="flex min-w-0 items-center gap-2">
+              <RefreshCw
+                className={cn('h-3.5 w-3.5 shrink-0 text-primary', syncingOffline && 'animate-spin')}
+                strokeWidth={1.5}
+                aria-hidden="true"
+              />
+              <span className="truncate text-muted">
+                <span className="font-mono tabular-nums text-text">{offlineCount}</span> transaction
+                {offlineCount === 1 ? '' : 's'} waiting to sync
               </span>
             </span>
             <button
               type="button"
               disabled={syncingOffline || !online}
               onClick={() => void handleSyncOffline()}
-              className="shrink-0 rounded-md border border-primary-border bg-surface px-2.5 py-1 text-[11px] font-semibold text-primary disabled:opacity-50"
+              className="shrink-0 rounded-md border border-border bg-surface-raised px-2.5 py-1 text-[12px] font-medium text-text disabled:opacity-50"
             >
               {syncingOffline ? 'Syncing…' : 'Sync now'}
             </button>
@@ -646,31 +692,21 @@ export function AppLayout() {
         ) : null}
 
         {smsCount > 0 && location.pathname !== '/sms-review' ? (
-          <div className="mx-4 mt-4 flex items-center justify-between gap-3 rounded-xl border border-primary-border bg-primary-soft px-4 py-3 sm:mx-6 lg:mx-8">
-            <div className="flex min-w-0 items-center gap-3">
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-surface text-primary">
-                <MessageSquareText className="h-4 w-4" aria-hidden="true" />
-              </span>
-              <div className="min-w-0">
-                <p className="text-xs font-semibold text-text">
-                  {smsCount} payment{smsCount === 1 ? '' : 's'} need review
-                </p>
-                <p className="mt-0.5 truncate text-[11px] text-muted">
-                  Confirm direction and amount before posting to your ledger.
-                </p>
-              </div>
-            </div>
-            <Link
-              to="/sms-review"
-              className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-primary px-3 py-1.5 text-[11px] font-semibold text-primary-contrast"
-            >
+          <div className="mx-4 mt-4 flex items-center justify-between gap-3 rounded-lg border border-border bg-surface px-4 py-2.5 text-[13px] sm:mx-6 lg:mx-8">
+            <span className="truncate text-muted">
+              <span className="font-mono font-medium tabular-nums text-text">{smsCount}</span> detected payment
+              {smsCount === 1 ? '' : 's'} awaiting review
+            </span>
+            <Link to="/sms-review" className="shrink-0 font-medium text-primary hover:underline">
               Review
-              <ArrowRight className="h-3 w-3" aria-hidden="true" />
             </Link>
           </div>
         ) : null}
 
-        <main id="main-content" className="pb-[calc(78px+env(safe-area-inset-bottom))] lg:pb-0">
+        <main
+          id="main-content"
+          className="pb-[calc(80px+env(safe-area-inset-bottom))] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] lg:pb-0 lg:pl-0 lg:pr-0"
+        >
           <Outlet />
         </main>
       </div>
@@ -686,20 +722,19 @@ export function AppLayout() {
         open={moreOpen}
         onClose={() => setMoreOpen(false)}
         title="More"
-        description="Every MoneyTrack surface, one tap away."
+        description="All MoneyTrack tools and preferences"
         size="md"
       >
         <div className="space-y-4">
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-1 gap-2 min-[360px]:grid-cols-2">
             {[
-              { to: '/income', label: 'Income', description: 'Salary and inflows', icon: ArrowDownLeft },
-              { to: '/transfers', label: 'Transfers', description: 'Between accounts', icon: ArrowLeftRight },
-              { to: '/analytics', label: 'Analytics', description: 'Trends and shares', icon: PieChart },
+              { to: '/analytics', label: 'Reports', description: 'Spending and trends', icon: PieChart },
+              { to: '/bank-accounts', label: 'Accounts', description: 'Banks and balances', icon: Building2 },
               { to: '/expense-types', label: 'Categories', description: 'Expense and income types', icon: Tags },
-              { to: '/security', label: 'Security', description: 'Alerts and guidance', icon: ShieldCheck },
-              { to: '/notifications', label: 'Notifications', description: 'Reports and alerts', icon: Bell },
-              { to: '/settings', label: 'Settings', description: 'Preferences and data', icon: Settings },
-              { to: '/bank-accounts', label: 'Accounts', description: 'Balances and reconciliation', icon: Building2 },
+              { to: '/sms-review', label: 'SMS review', description: 'Pending SMS items', icon: MessageSquareText },
+              { to: '/security', label: 'Security', description: 'Payment safety', icon: ShieldCheck },
+              { to: '/notifications', label: 'Notifications', description: 'Alerts and rules', icon: Bell },
+              { to: '/settings', label: 'Settings', description: 'Backups and account', icon: Settings },
             ].map((item) => (
               <button
                 key={item.to}
@@ -710,18 +745,18 @@ export function AppLayout() {
                 }}
                 className="flex items-center gap-3 rounded-xl border border-border bg-surface p-3 text-left transition-colors hover:bg-surface-raised"
               >
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary-soft text-primary">
-                  <item.icon className="h-4 w-4" aria-hidden="true" />
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border bg-surface-raised text-muted">
+                  <item.icon className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
                 </span>
                 <span className="min-w-0">
-                  <span className="block truncate text-xs font-semibold text-text">{item.label}</span>
-                  <span className="block truncate text-[10px] text-muted">{item.description}</span>
+                  <span className="block truncate text-[13px] font-medium text-text">{item.label}</span>
+                  <span className="block truncate text-[11px] text-muted">{item.description}</span>
                 </span>
               </button>
             ))}
           </div>
-          <p className="text-center text-[10px] text-muted">
-            MoneyTrack stores your ledger on your account. SMS review never posts without confirmation.
+          <p className="text-center text-[11px] text-subtle">
+            SMS review items stay pending until you confirm them
           </p>
         </div>
       </Modal>

@@ -80,7 +80,10 @@ def seed_default_expense_types() -> None:
 
     try:
         with SessionLocal() as db:
-            existing_keys = {t.name_key for t in db.query(ExpenseType).all()}
+            existing_keys = {
+                t.name_key
+                for t in db.query(ExpenseType).filter(ExpenseType.user_id.is_(None)).all()
+            }
             added = 0
             for item in default_types:
                 k = name_key(item["name"])
@@ -123,7 +126,10 @@ def seed_default_income_types() -> None:
 
     try:
         with SessionLocal() as db:
-            existing_keys = {t.name_key for t in db.query(IncomeType).all()}
+            existing_keys = {
+                t.name_key
+                for t in db.query(IncomeType).filter(IncomeType.user_id.is_(None)).all()
+            }
             added = 0
             for item in default_types:
                 k = name_key(item["name"])

@@ -1,18 +1,17 @@
+import statistics
 from collections import defaultdict
 from datetime import date, timedelta
-import math
-import statistics
 from typing import Literal
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload
 
 from app.core.money import change_percent, divide_round, percent
 from app.models.expense import Expense
-from app.models.expense_type import ExpenseType
 from app.schemas.analytics import (
     ByTypeRead,
     ComparisonRead,
+    DashboardRead,
     LargestDay,
     MostExpensiveType,
     PeriodComparison,
@@ -209,13 +208,13 @@ def _recurring_types(expenses: list[Expense], start: date, end: date) -> list[Re
         expense_type = items[0].expense_type
         dates = sorted({item.expense_date for item in items})
         months = {(item.expense_date.year, item.expense_date.month) for item in items}
-        gaps = [(later - earlier).days for earlier, later in zip(dates, dates[1:])]
+        gaps = [(later - earlier).days for earlier, later in zip(dates, dates[1:], strict=False)]
         average_gap = round(sum(gaps) / len(gaps), 1) if gaps else None
         variation = None
         if len(gaps) >= 2 and average_gap and average_gap > 0:
             variation = statistics.pstdev(gaps) / average_gap
 
-        pattern = None
+        pattern: Literal["regular", "frequent"] | None = None
         message = ""
         if len(gaps) >= 2 and average_gap and 3 <= average_gap <= 45 and variation is not None and variation <= 0.45:
             pattern = "regular"
@@ -295,8 +294,11 @@ def trends(
     end: date,
     granularity: Granularity = "daily",
     user_id: int | None = None,
+    expenses: list[Expense] | None = None,
+    summary_data: SummaryRead | None = None,
 ) -> TrendsRead:
-    expenses = _load_expenses(db, start, end, user_id=user_id)
+    if expenses is None:
+        expenses = _load_expenses(db, start, end, user_id=user_id)
     series = _build_series(expenses, start, end, granularity)
     recurring = _recurring_types(expenses, start, end)
 
@@ -315,7 +317,7 @@ def trends(
     largest_days = sorted_days[:5]
     total = sum(item.amount_paise for item in expenses)
     rankings = _breakdown(_aggregate_by_type(expenses), total)
-    summary_data = summary(db, start, end, expenses=expenses, user_id=user_id)
+    resolved_summary = summary_data or summary(db, start, end, expenses=expenses, user_id=user_id)
 
     return TrendsRead(
         start_date=start,
@@ -325,7 +327,64 @@ def trends(
         largest_days=largest_days,
         rankings=rankings,
         recurring=recurring,
-        insights=_build_insights(summary_data, largest_days, recurring),
+        insights=_build_insights(resolved_summary, largest_days, recurring),
+    )
+
+
+def dashboard(
+    db: Session,
+    start: date,
+    end: date,
+    granularity: Granularity = "daily",
+    user_id: int | None = None,
+) -> DashboardRead:
+    """Compute full dashboard payload in one DB session, eliminating duplicate period loads."""
+    from app.core.time import today_ist
+    from app.services.budgets import build_budget_summary
+    from app.services.cashflow import get_cashflow_summary
+    from app.services.notifications import get_unread_count
+
+    expenses = _load_expenses(db, start, end, user_id=user_id)
+    total = sum(item.amount_paise for item in expenses)
+    aggregates = _aggregate_by_type(expenses)
+
+    summary_data = summary(db, start, end, expenses=expenses, user_id=user_id)
+    by_type_data = ByTypeRead(
+        start_date=start,
+        end_date=end,
+        total_paise=total,
+        items=_breakdown(aggregates, total),
+    )
+    trends_data = trends(
+        db,
+        start,
+        end,
+        granularity=granularity,
+        user_id=user_id,
+        expenses=expenses,
+        summary_data=summary_data,
+    )
+    cashflow_data = get_cashflow_summary(db, start_date=start, end_date=end, user_id=user_id)
+
+    today = today_ist()
+    budget_month = date(today.year, today.month, 1)
+    budget_summary = build_budget_summary(db, budget_month, user_id=user_id)
+    unread_count = get_unread_count(db, user_id=user_id)
+
+    recent_sorted = sorted(
+        expenses,
+        key=lambda item: (item.expense_date, item.id),
+        reverse=True,
+    )[:6]
+
+    return DashboardRead(
+        summary=summary_data,
+        cashflow=cashflow_data,
+        by_type=by_type_data,
+        trends=trends_data,
+        recent_expenses=[ExpenseRead.model_validate(item) for item in recent_sorted],
+        budget_summary=budget_summary,
+        unread_notifications=unread_count,
     )
 
 
@@ -347,8 +406,10 @@ def comparison(
     for type_id in all_type_ids:
         curr = current_aggregates.get(type_id)
         prev = prev_aggregates.get(type_id)
+        primary = curr if curr is not None else prev
+        assert primary is not None
 
-        expense_type = (curr or prev)["type"]
+        expense_type = primary["type"]
         c_total = curr["total"] if curr else 0
         c_count = curr["count"] if curr else 0
         p_total = prev["total"] if prev else 0

@@ -10,6 +10,7 @@ import {
   TrendingUp,
   Wallet,
 } from 'lucide-react'
+import { motion } from 'motion/react'
 import { useEffect, useMemo, useState } from 'react'
 
 import { AppPage } from '@/components/AppPage'
@@ -17,6 +18,7 @@ import { PageHeader } from '@/components/PageHeader'
 import { PeriodPicker } from '@/components/PeriodPicker'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
+import { EASE_OUT, SPRING_INDICATOR, StaggerGroup, StaggerItem } from '@/components/ui/motion'
 import { Panel, PanelHeader } from '@/components/ui/Panel'
 import { EmptyState, ErrorState, PageSkeleton } from '@/components/ui/States'
 import { TrendChart } from '@/components/charts/TrendChart'
@@ -28,7 +30,7 @@ import { api } from '@/services/api'
 import type { Granularity } from '@/types/api'
 import { cn } from '@/utils/cn'
 import { formatINR, formatPercent } from '@/utils/currency'
-import { formatDate } from '@/utils/dates'
+import { formatDate, parseISODate } from '@/utils/dates'
 import { formatRangeLabel, suggestedGranularity, type PeriodPreset } from '@/utils/periods'
 
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
@@ -132,7 +134,7 @@ export function TrendsPage({ embedded = false }: { embedded?: boolean } = {}) {
 
     for (const point of series) {
       if (!point.total_paise) continue
-      const day = new Date(point.date).getDay()
+      const day = parseISODate(point.date).getUTCDay()
       totals[day] += point.total_paise
       counts[day] += point.transaction_count
     }
@@ -153,7 +155,7 @@ export function TrendsPage({ embedded = false }: { embedded?: boolean } = {}) {
     let weekendPaise = 0
 
     for (const point of series) {
-      const day = new Date(point.date).getDay()
+      const day = parseISODate(point.date).getUTCDay()
       if (day === 0 || day === 6) weekendPaise += point.total_paise || 0
       else weekdayPaise += point.total_paise || 0
     }
@@ -210,7 +212,7 @@ export function TrendsPage({ embedded = false }: { embedded?: boolean } = {}) {
               onClick={() => period.setPreset(preset.preset)}
               aria-pressed={period.preset === preset.preset}
               className={cn(
-                'h-8 rounded-full border px-3 text-[11px] font-medium transition-colors',
+                'h-8 rounded-lg border px-3 text-[12px] font-medium transition-colors',
                 period.preset === preset.preset
                   ? 'border-primary-border bg-primary-soft text-primary'
                   : 'border-border bg-surface text-muted hover:text-text',
@@ -223,45 +225,53 @@ export function TrendsPage({ embedded = false }: { embedded?: boolean } = {}) {
 
         {hasExpenses ? (
           <>
-            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-              <Metric
-                label="Period outflow"
-                value={formatINR(totalPeriodSpend)}
-                hint={
-                  comparison?.change_percent != null
-                    ? `${comparison.direction === 'down' ? '−' : '+'}${formatPercent(
-                        Math.abs(comparison.change_percent),
-                      )}% vs previous period`
-                    : `${totalTxCount} transactions`
-                }
-                icon={Wallet}
-                tone={
-                  comparison?.change_percent != null
-                    ? comparison.direction === 'down'
-                      ? 'positive'
-                      : 'danger'
-                    : 'default'
-                }
-              />
-              <Metric
-                label="Average per active period"
-                value={formatINR(averagePerActivePeriod)}
-                hint={`${activePeriodCount} ${granularity} bucket${activePeriodCount === 1 ? '' : 's'} with spend`}
-                icon={Clock}
-              />
-              <Metric
-                label="Peak day"
-                value={largestDay ? formatINR(largestDay.total_paise) : '—'}
-                hint={largestDay ? formatDate(largestDay.date) : 'No single-day spike'}
-                icon={CalendarDays}
-              />
-              <Metric
-                label="Data points"
-                value={String(series.length)}
-                hint={`${granularity} buckets · avg ${formatINR(averagePerBucket)}`}
-                icon={Layers}
-              />
-            </div>
+            <StaggerGroup staggerSeconds={0.03} className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+              <StaggerItem>
+                <Metric
+                  label="Period outflow"
+                  value={formatINR(totalPeriodSpend)}
+                  hint={
+                    comparison?.change_percent != null
+                      ? `${comparison.direction === 'down' ? '−' : '+'}${formatPercent(
+                          Math.abs(comparison.change_percent),
+                        )}% vs previous period`
+                      : `${totalTxCount} transactions`
+                  }
+                  icon={Wallet}
+                  tone={
+                    comparison?.change_percent != null
+                      ? comparison.direction === 'down'
+                        ? 'positive'
+                        : 'danger'
+                      : 'default'
+                  }
+                />
+              </StaggerItem>
+              <StaggerItem>
+                <Metric
+                  label="Average per active period"
+                  value={formatINR(averagePerActivePeriod)}
+                  hint={`${activePeriodCount} ${granularity} bucket${activePeriodCount === 1 ? '' : 's'} with spend`}
+                  icon={Clock}
+                />
+              </StaggerItem>
+              <StaggerItem>
+                <Metric
+                  label="Peak day"
+                  value={largestDay ? formatINR(largestDay.total_paise) : '—'}
+                  hint={largestDay ? formatDate(largestDay.date) : 'No single-day spike'}
+                  icon={CalendarDays}
+                />
+              </StaggerItem>
+              <StaggerItem>
+                <Metric
+                  label="Data points"
+                  value={String(series.length)}
+                  hint={`${granularity} buckets · avg ${formatINR(averagePerBucket)}`}
+                  icon={Layers}
+                />
+              </StaggerItem>
+            </StaggerGroup>
 
             <Panel className="mt-3">
               <PanelHeader
@@ -279,23 +289,32 @@ export function TrendsPage({ embedded = false }: { embedded?: boolean } = {}) {
                           ['area', 'Area', LineChart],
                           ['bar', 'Bars', BarChart3],
                         ] as const
-                      ).map(([value, label, Icon]) => (
-                        <button
-                          key={value}
-                          type="button"
-                          onClick={() => setChartVariant(value)}
-                          aria-pressed={chartVariant === value}
-                          className={cn(
-                            'inline-flex h-7 items-center gap-1 rounded px-2 text-[10px] font-medium transition-colors',
-                            chartVariant === value
-                              ? 'bg-surface-raised text-text'
-                              : 'text-muted hover:text-text',
-                          )}
-                        >
-                          <Icon className="h-3 w-3" aria-hidden="true" />
-                          {label}
-                        </button>
-                      ))}
+                      ).map(([value, label, Icon]) => {
+                        const selected = chartVariant === value
+                        return (
+                          <button
+                            key={value}
+                            type="button"
+                            onClick={() => setChartVariant(value)}
+                            aria-pressed={selected}
+                            className={cn(
+                              'relative inline-flex h-7 items-center gap-1 rounded px-2 text-[10px] font-medium transition-colors',
+                              selected ? 'text-text' : 'text-muted hover:text-text',
+                            )}
+                          >
+                            {selected ? (
+                              <motion.span
+                                layoutId="trends-variant-pill"
+                                transition={SPRING_INDICATOR}
+                                className="absolute inset-0 rounded bg-surface-raised"
+                                aria-hidden="true"
+                              />
+                            ) : null}
+                            <Icon className="relative z-10 h-3 w-3" aria-hidden="true" />
+                            <span className="relative z-10">{label}</span>
+                          </button>
+                        )
+                      })}
                     </div>
 
                     <div
@@ -303,22 +322,31 @@ export function TrendsPage({ embedded = false }: { embedded?: boolean } = {}) {
                       role="group"
                       aria-label="Bucket size"
                     >
-                      {(['daily', 'weekly', 'monthly'] as const).map((value) => (
-                        <button
-                          key={value}
-                          type="button"
-                          onClick={() => setGranularity(value)}
-                          aria-pressed={granularity === value}
-                          className={cn(
-                            'inline-flex h-7 items-center rounded px-2 text-[10px] font-medium capitalize transition-colors',
-                            granularity === value
-                              ? 'bg-surface-raised text-text'
-                              : 'text-muted hover:text-text',
-                          )}
-                        >
-                          {value}
-                        </button>
-                      ))}
+                      {(['daily', 'weekly', 'monthly'] as const).map((value) => {
+                        const selected = granularity === value
+                        return (
+                          <button
+                            key={value}
+                            type="button"
+                            onClick={() => setGranularity(value)}
+                            aria-pressed={selected}
+                            className={cn(
+                              'relative inline-flex h-7 items-center rounded px-2 text-[10px] font-medium capitalize transition-colors',
+                              selected ? 'text-text' : 'text-muted hover:text-text',
+                            )}
+                          >
+                            {selected ? (
+                              <motion.span
+                                layoutId="trends-granularity-pill"
+                                transition={SPRING_INDICATOR}
+                                className="absolute inset-0 rounded bg-surface-raised"
+                                aria-hidden="true"
+                              />
+                            ) : null}
+                            <span className="relative z-10">{value}</span>
+                          </button>
+                        )
+                      })}
                     </div>
                   </div>
                 }
@@ -344,12 +372,14 @@ export function TrendsPage({ embedded = false }: { embedded?: boolean } = {}) {
                     {dayOfWeekStats.map((item) => (
                       <div key={item.name} className="flex flex-col items-center gap-1.5 text-center">
                         <div className="flex h-28 w-full flex-col justify-end rounded-md border border-border bg-surface-raised p-1">
-                          <div
-                            className="w-full rounded-sm bg-primary transition-all"
-                            style={{
-                              height: `${Math.max(4, item.pctOfMax)}%`,
+                          <motion.div
+                            className="h-full w-full origin-bottom rounded-sm bg-primary"
+                            initial={{ scaleY: 0 }}
+                            animate={{
+                              scaleY: Math.max(0.04, item.pctOfMax / 100),
                               opacity: 0.35 + (item.pctOfMax / 100) * 0.65,
                             }}
+                            transition={{ duration: 0.32, ease: EASE_OUT }}
                             title={`${item.name}: ${formatINR(item.total)} (${item.count} transactions)`}
                           />
                         </div>

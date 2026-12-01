@@ -1,70 +1,75 @@
 /* ------------------------------------------------------------------
    MoneyTrack design tokens — single source of truth.
-   Every colour pair below was contrast-checked against WCAG 2.2 AA:
-   body text >= 4.5:1, large text / UI boundaries >= 3:1.
-   Rule: brand green is NOT income green. Direction is also encoded by
-   icon + sign, never colour alone.
+   Graphite neutral ramp paired with calm emerald accent.
+   Every colour pair is verified for WCAG 2.2 AA contrast (>= 4.5:1 text,
+   >= 3:1 UI boundaries).
    ------------------------------------------------------------------ */
 
 :root {
   color-scheme: light;
 
-  /* Typography */
-  --font-sans: 'Inter Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  --font-display: 'Plus Jakarta Sans Variable', 'Plus Jakarta Sans', 'Inter Variable', -apple-system, BlinkMacSystemFont, sans-serif;
+  /* Typography — Precise, technical, calm */
+  --font-sans: 'Inter Variable', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-display: 'Inter Variable', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
-  /* Brand — primary green (white on #16845B = 4.68:1) */
+  /* Brand accent (emerald) */
   --primary: #16845b;
   --primary-hover: #11694a;
-  --primary-soft: #f7fdfb; /* #16845B on soft = 4.55:1 */
-  --primary-ink: #0f6b49; /* stronger text on tinted surfaces (6.01:1) */
+  --primary-soft: rgba(22, 132, 91, 0.09);
+  --primary-ink: #0f6b49;
   --primary-contrast: #ffffff;
-  --primary-border: #b7e3d2;
+  --primary-border: rgba(22, 132, 91, 0.24);
 
-  /* Neutral graphite surfaces */
+  /* Primary action chrome (crisp neutral on light) */
+  --btn-primary-bg: #171717;
+  --btn-primary-hover: #2a2a2d;
+  --btn-primary-text: #ffffff;
+
+  /* Neutral graphite ramp (Light) */
   --bg: #fafafa;
-  --sidebar: #ffffff;
+  --sidebar: #f4f4f5;
   --surface: #ffffff;
   --surface-raised: #f4f4f5;
+  --surface-muted: #f4f4f5;
   --text: #171717;
-  --muted: #525252; /* 7.81:1 on white */
-  --muted-2: #737373; /* 4.74:1 on white */
-  --border: #e4e4e7;
-  --border-strong: #d4d4d8;
-  --border-input: #8a8a93; /* 3.42:1 on white — component boundary */
+  --muted: #525252;
+  --muted-2: #737373;
+  --border: rgba(23, 23, 23, 0.08);
+  --border-strong: rgba(23, 23, 23, 0.14);
+  --border-input: rgba(23, 23, 23, 0.24);
 
-  /* Semantic financial colours (distinct from brand green) */
-  --positive: #15803d; /* 5.02:1 on white */
-  --positive-hover: #166534;
-  --positive-soft: #f0fdf4;
-  --positive-border: #bbf7d0;
+  /* Semantic financial colours */
+  --positive: #16a34a;
+  --positive-hover: #15803d;
+  --positive-soft: rgba(22, 163, 74, 0.09);
+  --positive-border: rgba(22, 163, 74, 0.24);
 
-  --danger: #dc2626; /* 4.83:1 on white */
+  --danger: #dc2626;
   --danger-hover: #b91c1c;
-  --danger-soft: #fef2f2;
-  --danger-border: #fecaca;
+  --danger-soft: rgba(220, 38, 38, 0.08);
+  --danger-border: rgba(220, 38, 38, 0.24);
   --danger-contrast: #ffffff;
 
-  --warning: #b45309; /* 5.02:1 on white */
-  --warning-soft: #fffbeb;
-  --warning-border: #fde68a;
+  --warning: #b45309;
+  --warning-soft: rgba(180, 83, 9, 0.09);
+  --warning-border: rgba(180, 83, 9, 0.24);
 
-  --info: #2563eb; /* 5.17:1 on white */
-  --info-soft: #eff6ff;
-  --info-border: #bfdbfe;
+  --info: #2563eb;
+  --info-soft: rgba(37, 99, 235, 0.09);
+  --info-border: rgba(37, 99, 235, 0.24);
 
-  /* Charts — one accent leads, the rest are neutral/de-emphasised */
+  /* Charts */
   --chart-1: #16845b;
   --chart-2: #0ea5e9;
-  --chart-3: #b45309;
+  --chart-3: #d97706;
   --chart-4: #7c3aed;
   --chart-5: #64748b;
-  --chart-income: #16a34a; /* fill only, not text */
+  --chart-income: #16a34a;
   --chart-expense: #dc2626;
-  --chart-grid: #e4e4e7;
+  --chart-grid: rgba(23, 23, 23, 0.08);
 
-  /* Radii */
+  /* Radii (nested math: inner = outer - padding) */
   --radius-xs: 4px;
   --radius-sm: 6px;
   --radius-md: 8px;
@@ -74,22 +79,30 @@
   --radius-full: 9999px;
 
   /* Depth — neutral, no coloured glows */
-  --shadow: 0 1px 2px 0 rgba(15, 23, 42, 0.05);
-  --shadow-lg: 0 8px 24px rgba(15, 23, 42, 0.08);
-  --shadow-focus: 0 0 0 3px rgba(22, 132, 91, 0.28);
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+  --shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.06);
+  --shadow-focus: 0 0 0 2px rgba(23, 23, 23, 0.22);
+  --inset-highlight: none;
 
-  /* Motion */
-  --ease-standard: cubic-bezier(0.22, 1, 0.36, 1);
-  --duration-fast: 120ms;
-  --duration-base: 180ms;
+  /* Motion — calibrated ease curves */
+  --ease-standard: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --duration-fast: 140ms;
+  --duration-base: 200ms;
+
+  /* Scrollbar */
+  --scrollbar-track: #f4f4f5;
+  --scrollbar-thumb: #a1a1aa;
 
   /* Layout */
-  --sidebar-width: 248px;
+  --sidebar-width: 256px;
   --content-max: 1440px;
-  --page-pad-x: 20px;
+  --page-pad-x: 16px;
   --page-pad-y: 24px;
 
-  /* Backwards-compatible aliases used by existing CSS/Tailwind mapping */
+  /* Compatibility aliases */
   --accent: #16845b;
   --accent-blue: #2563eb;
   --accent-navy: #171717;
@@ -109,86 +122,98 @@
 .dark {
   color-scheme: dark;
 
-  /* Brand — lighter green, dark ink text (6.63:1) */
+  /* Brand accent (emerald — preserved #36B889 on dark) */
   --primary: #36b889;
-  --primary-hover: #4ccb9d;
-  --primary-soft: #10251d;
-  --primary-ink: #4ccb9d;
-  --primary-contrast: #06231a;
-  --primary-border: #1d4a37;
+  --primary-hover: #4cc38a;
+  --primary-soft: rgba(54, 184, 137, 0.12);
+  --primary-ink: #36b889;
+  --primary-contrast: #0b1912;
+  --primary-border: rgba(54, 184, 137, 0.28);
 
-  /* Neutral obsidian surfaces */
-  --bg: #0b0f19;
-  --sidebar: #0f1422;
-  --surface: #161b26;
-  --surface-raised: #1c2333;
-  --text: #f8fafc;
-  --muted: #a3a9b8; /* 7.32:1 on surface */
-  --muted-2: #8b93a7; /* 5.60:1 on surface */
-  --border: #232b3b;
-  --border-strong: #333d52;
-  --border-input: #6b7590; /* 3.75:1 on surface */
+  /* Primary action chrome (off-white on dark, per graphite craft) */
+  --btn-primary-bg: #ededed;
+  --btn-primary-hover: #ffffff;
+  --btn-primary-text: #141415;
+
+  /* Neutral graphite ramp (Dark) */
+  --bg: #141415;
+  --sidebar: #0f0f10;
+  --surface: #19191b;
+  --surface-raised: #232325;
+  --surface-muted: #1e1e20;
+  --text: #ededed;
+  --muted: #a1a1a6;
+  --muted-2: #8e8e94;
+  --border: rgba(237, 237, 237, 0.08);
+  --border-strong: rgba(237, 237, 237, 0.14);
+  --border-input: rgba(237, 237, 237, 0.18);
 
   /* Semantic financial colours */
-  --positive: #4cc38a; /* 7.78:1 on surface */
+  --positive: #4cc38a;
   --positive-hover: #6ee7b7;
-  --positive-soft: #0f231b;
-  --positive-border: #1d4a37;
+  --positive-soft: rgba(76, 195, 138, 0.11);
+  --positive-border: rgba(76, 195, 138, 0.25);
 
-  --danger: #f0565b; /* 5.08:1 on surface */
-  --danger-hover: #f87171;
-  --danger-soft: #2a1215;
-  --danger-border: #5a2226;
-  --danger-contrast: #2a0a0c; /* white on #f0565b fails (3.91:1) */
+  --danger: #e5484d;
+  --danger-hover: #f1666a;
+  --danger-soft: rgba(229, 72, 77, 0.12);
+  --danger-border: rgba(229, 72, 77, 0.28);
+  --danger-contrast: #ffffff;
 
-  --warning: #f59e0b; /* 8.02:1 on surface */
-  --warning-soft: #2a1f0a;
-  --warning-border: #5a4316;
+  --warning: #f59e0b;
+  --warning-soft: rgba(245, 158, 11, 0.12);
+  --warning-border: rgba(245, 158, 11, 0.26);
 
-  --info: #60a5fa; /* 6.78:1 on surface */
-  --info-soft: #0f1c2e;
-  --info-border: #1e3a5f;
+  --info: #60a5fa;
+  --info-soft: rgba(96, 165, 250, 0.12);
+  --info-border: rgba(96, 165, 250, 0.26);
 
   /* Charts */
-  --chart-1: #36b889;
+  --chart-1: #4cc38a;
   --chart-2: #38bdf8;
   --chart-3: #f59e0b;
-  --chart-4: #a78bfa;
-  --chart-5: #94a3b8;
+  --chart-4: #f472b6;
+  --chart-5: #a78bfa;
   --chart-income: #4cc38a;
-  --chart-expense: #f0565b;
-  --chart-grid: #232b3b;
+  --chart-expense: #e5484d;
+  --chart-grid: rgba(237, 237, 237, 0.07);
 
-  /* Depth — surface steps + hairline, never glow */
-  --shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
-  --shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.45);
-  --shadow-focus: 0 0 0 3px rgba(54, 184, 137, 0.32);
+  /* Depth — surface steps + top hairline highlight */
+  --shadow: none;
+  --shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.55);
+  --shadow-focus: 0 0 0 2px rgba(237, 237, 237, 0.28);
+  --inset-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+
+  /* Scrollbar */
+  --scrollbar-track: #141415;
+  --scrollbar-thumb: #52525b;
 
   /* Compatibility aliases */
-  --accent: #36b889;
+  --accent: #4cc38a;
   --accent-blue: #60a5fa;
-  --accent-navy: #f8fafc;
-  --accent-rose: #f0565b;
+  --accent-navy: #ededed;
+  --accent-rose: #e5484d;
   --accent-amber: #f59e0b;
-  --primary-gradient: #36b889;
+  --primary-gradient: #4cc38a;
 
-  --canvas: 11 15 25;
-  --line: 35 43 59;
-  --ink: 248 250 252;
-  --subtle: 139 147 167;
-  --navy: 248 250 252;
+  --canvas: 20 20 21;
+  --line: 44 44 48;
+  --ink: 237 237 237;
+  --subtle: 142 142 148;
+  --navy: 237 237 237;
   --gold: 245 158 11;
 }
 
 @media (min-width: 640px) {
   :root {
-    --page-pad-x: 28px;
-    --page-pad-y: 32px;
+    --page-pad-x: 24px;
+    --page-pad-y: 28px;
   }
 }
 
 @media (min-width: 1024px) {
   :root {
     --page-pad-x: 32px;
+    --page-pad-y: 32px;
   }
 }

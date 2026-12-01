@@ -1,8 +1,10 @@
 import { Calendar, Check, ChevronDown } from 'lucide-react'
+import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useRef, useState } from 'react'
 
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/FormControls'
+import { EASE_OUT } from '@/components/ui/motion'
 import { isValidISODate } from '@/utils/dates'
 import {
   PERIOD_OPTIONS,
@@ -77,12 +79,19 @@ export function PeriodPicker({
         aria-expanded={open}
       >
         <Calendar className="h-4 w-4 text-primary flex-shrink-0" aria-hidden="true" />
-        <span className="truncate max-w-[150px] sm:max-w-none text-xs font-semibold">{label}</span>
+        <span className="max-w-[150px] truncate text-xs font-medium sm:max-w-none">{label}</span>
         <ChevronDown className={cn('h-3.5 w-3.5 text-muted transition-transform flex-shrink-0', open && 'rotate-180')} aria-hidden="true" />
       </button>
 
-      {open && (
-        <div className="absolute right-0 top-full z-50 mt-2 w-72 max-w-[calc(100vw-32px)] rounded-lg border border-border bg-surface-raised p-1.5 shadow-lg animate-fade-in">
+      <AnimatePresence>
+        {open ? (
+          <motion.div
+            initial={{ opacity: 0, scale: 0.96, y: -4 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.96, y: -4 }}
+            transition={{ duration: 0.16, ease: EASE_OUT }}
+            className="absolute right-0 top-full z-50 mt-2 w-72 max-w-[calc(100vw-32px)] origin-top-right rounded-lg border border-border bg-surface-raised p-1.5 shadow-lg"
+          >
           <div className="grid gap-1">
             {PERIOD_OPTIONS.map((option) => {
               const selected = preset === option.value
@@ -99,7 +108,7 @@ export function PeriodPicker({
                   className={cn(
                     'flex items-center justify-between rounded-lg px-3 py-2 text-xs font-medium transition-colors text-left',
                     selected
-                      ? 'bg-primary-soft text-primary font-semibold'
+                      ? 'bg-primary-soft text-primary font-medium'
                       : 'text-muted hover:bg-surface-raised hover:text-text'
                   )}
                 >
@@ -114,7 +123,7 @@ export function PeriodPicker({
             <div className="mt-2 border-t border-border pt-3 px-1 space-y-2">
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="block text-[10px] font-semibold text-muted mb-1">Start</label>
+                  <label className="mb-1 block text-xs font-medium text-muted">Start</label>
                   <Input
                     type="date"
                     value={customStart}
@@ -123,7 +132,7 @@ export function PeriodPicker({
                   />
                 </div>
                 <div>
-                  <label className="block text-[10px] font-semibold text-muted mb-1">End</label>
+                  <label className="mb-1 block text-xs font-medium text-muted">End</label>
                   <Input
                     type="date"
                     value={customEnd}
@@ -138,8 +147,9 @@ export function PeriodPicker({
               </Button>
             </div>
           )}
-        </div>
-      )}
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
     </div>
   )
 }

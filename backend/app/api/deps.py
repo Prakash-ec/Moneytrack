@@ -2,8 +2,8 @@ from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
+from app.core.auth_provider import get_auth_provider, resolve_user_for_identity
 from app.core.config import get_settings
-from app.core.security import decode_access_token
 from app.db.session import get_db
 from app.models.user import User
 
@@ -15,24 +15,15 @@ def get_current_user_optional(
     credentials: HTTPAuthorizationCredentials | None = Depends(security_scheme),
     db: Session = Depends(get_db),
 ) -> User | None:
-    """Extracts and validates current user from Authorization header if present."""
+    """Extracts and validates current user via the active authentication provider adapter."""
     if not credentials:
         return None
     token = credentials.credentials
-    payload = decode_access_token(token)
-    if not payload:
+    provider = get_auth_provider()
+    identity = provider.verify_token(token)
+    if not identity:
         return None
-    user_id = payload.get("sub")
-    if not user_id:
-        return None
-    try:
-        uid = int(user_id)
-    except (ValueError, TypeError):
-        return None
-    user = db.get(User, uid)
-    if not user or not user.is_active:
-        return None
-    return user
+    return resolve_user_for_identity(db, identity)
 
 
 def get_current_user(

@@ -41,11 +41,12 @@ android {
     }
     buildTypes {
         release {
-            if ((project.hasProperty('RELEASE_STORE_FILE') && file(project.property('RELEASE_STORE_FILE')).exists()) ||
-                (System.getenv('RELEASE_STORE_FILE') != null && file(System.getenv('RELEASE_STORE_FILE')).exists())) {
+            def hasReleaseSigning = (project.hasProperty('RELEASE_STORE_FILE') && file(project.property('RELEASE_STORE_FILE')).exists()) ||
+                (System.getenv('RELEASE_STORE_FILE') != null && file(System.getenv('RELEASE_STORE_FILE')).exists())
+            if (hasReleaseSigning) {
                 signingConfig signingConfigs.release
-            } else {
-                signingConfig signingConfigs.debug
+            } else if (gradle.startParameter.taskNames.any { it.contains("Release") && !it.contains("UnitTest") && !it.contains("Lint") }) {
+                throw new GradleException("Release build requires RELEASE_STORE_FILE/RELEASE_STORE_PASSWORD/RELEASE_KEY_ALIAS/RELEASE_KEY_PASSWORD; refusing to sign release with debug keystore.")
             }
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'

@@ -29,7 +29,9 @@ def recalculate_account_balance(db: Session, account_id: int, commit: bool = Tru
     """Calculates ledger balance: Opening + Incomes - Expenses + TransfersIn - TransfersOut.
     Updates account.current_balance_paise in the database.
     """
-    account = db.get(BankAccount, account_id)
+    account = db.scalar(
+        select(BankAccount).where(BankAccount.id == account_id).with_for_update()
+    )
     if not account:
         return 0
 

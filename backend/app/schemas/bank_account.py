@@ -102,12 +102,12 @@ class BankAccountRead(BankAccountBase):
     created_at: datetime
     updated_at: datetime
 
-    @computed_field
+    @computed_field  # type: ignore[prop-decorator]
     @property
     def name(self) -> str:
         return self.account_name
 
-    @computed_field
+    @computed_field  # type: ignore[prop-decorator]
     @property
     def opening_date(self) -> date:
         return self.opening_balance_date or date.today()
@@ -123,12 +123,12 @@ class BankAccountList(BaseModel):
     account_count: int
     reconciliation_needed_count: int
 
-    @computed_field
+    @computed_field  # type: ignore[prop-decorator]
     @property
     def consolidated_balance_paise(self) -> int:
         return self.total_balance_paise
 
-    @computed_field
+    @computed_field  # type: ignore[prop-decorator]
     @property
     def total_accounts(self) -> int:
         return self.account_count

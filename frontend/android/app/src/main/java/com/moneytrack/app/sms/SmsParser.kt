@@ -1,5 +1,7 @@
 package com.moneytrack.app.sms
 
+import java.math.BigDecimal
+import java.math.RoundingMode
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
@@ -12,7 +14,7 @@ object SmsParser {
 
     // ---------------------------------------------------------------- status keywords
     private val CREDIT_KEYWORDS = listOf(
-        "credited", "credit", "salary", "refund", "cashback", "cash back",
+        "credited", "credit back", "salary", "refund", "cashback", "cash back",
         "received", "reversed back", "reversed to", "deposited",
     )
     private val FAILED_KEYWORDS = listOf(
@@ -23,17 +25,17 @@ object SmsParser {
     private val PENDING_KEYWORDS = listOf("pending", "processing", "on hold", "awaiting")
     private val DEBIT_SUCCESS_KEYWORDS = listOf(
         "debited", "spent", "purchase", "paid", "payment", "successful", "success",
-        "recharged", "recharge successful", "txn", "transaction", "atm", "withdraw",
-        "upi", "merchant", "pos", "amount",
+        "recharged", "recharge successful", "atm", "withdraw",
+        "merchant", "pos",
     )
     private val OTP_KEYWORDS = listOf(
-        "otp", "one time password", "verification code", "verify", "verifying",
-        "authenticate", "login code", "your otp is",
+        "otp", "one time password", "one-time password", "verification code",
+        "verify otp", "verifying otp", "security code", "login code", "your otp is",
     )
     private val PROMO_KEYWORDS = listOf(
         "promo", "promotion", "offer", "discount", "cashback offer", "lucky", "winner",
-        "won", "click here", "unsubscribe", "market", "advertisement", "flat 50% off",
-        "audible", "coupon", "voucher", "unlimited 5g", "claim now", "earn cash",
+        "won", "click here", "unsubscribe", "advertisement", "flat 50% off",
+        "audible premium", "coupon", "voucher", "unlimited 5g", "claim now", "earn cash",
     )
     private val BALANCE_KEYWORDS = listOf("balance", "avail bal", "available bal", "ac bal", "current balance")
     private val NO_DEBIT_EVIDENCE = listOf("no debit", "no amount debited", "not debited", "amount not debited")
@@ -261,6 +263,10 @@ object SmsParser {
         val lower = text.lowercase()
         if (OTP_KEYWORDS.any { lower.contains(it) }) return TxnStatus.UNKNOWN
         if (NO_DEBIT_EVIDENCE.any { lower.contains(it) }) return TxnStatus.FAILED
+        val hasCreditedReversal = (lower.contains("reversed back") || lower.contains("reversed to")) &&
+            !FAILED_KEYWORDS.any { lower.contains(it) } &&
+            !lower.contains("will be reversed")
+        if (hasCreditedReversal) return TxnStatus.CREDIT
         if (REVERSAL_KEYWORDS.any { lower.contains(it) }) return TxnStatus.REVERSAL
         if (FAILED_KEYWORDS.any { lower.contains(it) }) return TxnStatus.FAILED
 
@@ -290,6 +296,18 @@ object SmsParser {
             return TxnStatus.CREDIT
         }
 
+        // Credit card spends mention "credit card" and must not trigger income CREDIT detection
+        if (lower.contains("credit card") &&
+            !lower.contains("credited") &&
+            !lower.contains("refund") &&
+            !lower.contains("cashback") &&
+            !lower.contains("cash back") &&
+            (lower.contains("spent") || lower.contains("debited") || lower.contains("paid") ||
+                lower.contains("purchase") || lower.contains("charged") || lower.contains("pos"))
+        ) {
+            return TxnStatus.DEBIT
+        }
+
         // Clear credit / income keywords
         if (CREDIT_KEYWORDS.any { lower.contains(it) } && !lower.contains("debited")) {
             return TxnStatus.CREDIT
@@ -303,6 +321,10 @@ object SmsParser {
         return TxnStatus.UNKNOWN
     }
 
+    private fun overlapsBalanceSpan(range: IntRange, balanceRanges: List<IntRange>): Boolean {
+        return balanceRanges.any { r -> range.first <= r.last && r.first <= range.last }
+    }
+
     private fun extractAmount(text: String, status: TxnStatus = TxnStatus.UNKNOWN, sender: String? = null): Long? {
         val lower = text.lowercase()
         if (OTP_KEYWORDS.any { lower.contains(it) }) return null
@@ -311,18 +333,18 @@ object SmsParser {
             !listOf("debited", "spent", "purchase", "paid", "recharged", "recharge successful", "credited", "received", "refund", "salary", "cashback").any { lower.contains(it) }
         if (isBalanceOnly) return null
 
-        // Collect all balance amounts mentioned in the SMS so they are never picked as transaction amount
+        // Collect balance token spans so explicit balance clauses are never picked even if txn amount == balance amount
         val balanceMatches = BALANCE_AMOUNT_REGEX.findAll(text).toList()
-        val balanceValues = balanceMatches.mapNotNull { toPaise(it.groupValues[1]) }.toSet()
+        val balanceRanges = balanceMatches.mapNotNull { it.groups[1]?.range ?: it.range }
 
         // 1. Recharge patterns (e.g. JioPay Plan Name : 15.0 or MRP 15)
         if (lower.contains("recharge") || lower.contains("ரீசார்ஜ்") || lower.contains("plan") || sender?.contains("jio", ignoreCase = true) == true) {
             for (pattern in RECHARGE_AMOUNT_PATTERNS) {
                 val mt = pattern.find(text)
                 if (mt != null && mt.groupValues.size > 1) {
-                    val rawVal = mt.groupValues[1]
-                    val paise = toPaise(rawVal)
-                    if (paise != null && !balanceValues.contains(paise)) {
+                    val tokenRange = mt.groups[1]?.range ?: mt.range
+                    val paise = toPaise(mt.groupValues[1])
+                    if (paise != null && !overlapsBalanceSpan(tokenRange, balanceRanges)) {
                         return paise
                     }
                 }
@@ -336,8 +358,9 @@ object SmsParser {
         for (pattern in primaryPatterns) {
             val mt = pattern.find(text)
             if (mt != null && mt.groupValues.size > 1) {
+                val tokenRange = mt.groups[1]?.range ?: mt.range
                 val value = toPaise(mt.groupValues[1])
-                if (value != null && !balanceValues.contains(value)) {
+                if (value != null && !overlapsBalanceSpan(tokenRange, balanceRanges)) {
                     // Check non-currency units following the match
                     val endIdx = mt.range.last + 1
                     val remaining = text.substring(endIdx.coerceAtMost(text.length))
@@ -352,8 +375,9 @@ object SmsParser {
         for (pattern in secondaryPatterns) {
             val mt = pattern.find(text)
             if (mt != null && mt.groupValues.size > 1) {
+                val tokenRange = mt.groups[1]?.range ?: mt.range
                 val value = toPaise(mt.groupValues[1])
-                if (value != null && !balanceValues.contains(value)) {
+                if (value != null && !overlapsBalanceSpan(tokenRange, balanceRanges)) {
                     val endIdx = mt.range.last + 1
                     val remaining = text.substring(endIdx.coerceAtMost(text.length))
                     if (!NON_CURRENCY_UNITS.containsMatchIn(remaining)) {
@@ -366,8 +390,9 @@ object SmsParser {
         // 4. Fallback strictly to CURRENCY_AMOUNT (requires ₹, Rs, INR, Rupees)
         CURRENCY_AMOUNT.findAll(text).forEach { mt ->
             val raw = mt.groupValues[1]
+            val tokenRange = mt.groups[1]?.range ?: mt.range
             val value = toPaise(raw)
-            if (value != null && !balanceValues.contains(value)) {
+            if (value != null && !overlapsBalanceSpan(tokenRange, balanceRanges)) {
                 val endIdx = mt.range.last + 1
                 val remaining = text.substring(endIdx.coerceAtMost(text.length))
                 if (!NON_CURRENCY_UNITS.containsMatchIn(remaining)) {
@@ -382,9 +407,14 @@ object SmsParser {
 
     private fun toPaise(raw: String): Long? {
         val cleaned = raw.replace(",", "").trim()
-        val value = cleaned.toDoubleOrNull() ?: return null
-        if (value <= 0.0 || value > 100_000_000_000.0) return null
-        return Math.round(value * 100.0)
+        if (cleaned.isEmpty()) return null
+        return try {
+            val bd = BigDecimal(cleaned)
+            if (bd <= BigDecimal.ZERO || bd > BigDecimal("100000000000")) return null
+            bd.movePointRight(2).setScale(0, RoundingMode.HALF_UP).longValueExact()
+        } catch (_: Exception) {
+            null
+        }
     }
 
     private fun extractReference(text: String, accountSuffix: String? = null): String? {
@@ -640,6 +670,11 @@ object SmsParser {
         // Balance-only notification
         if (amount == null && BALANCE_KEYWORDS.any { lower.contains(it) }) {
             return FinancialTxnType.BALANCE_NOTIFICATION
+        }
+
+        // Unknown or pending direction must remain AMBIGUOUS_REVIEW even if SMS mentions card/UPI/ATM
+        if (status == TxnStatus.UNKNOWN || status == TxnStatus.PENDING) {
+            return FinancialTxnType.AMBIGUOUS_REVIEW
         }
 
         // Telecom recharge

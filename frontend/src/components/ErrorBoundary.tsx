@@ -22,7 +22,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, ErrorBound
       return (
         <div className="flex min-h-dvh items-center justify-center bg-canvas px-4">
           <div className="w-full max-w-md rounded-2xl border border-line bg-surface p-6 text-center shadow-soft">
-            <h1 className="text-lg font-semibold text-ink">Something went wrong</h1>
+            <h1 className="text-lg font-medium text-text">Something went wrong</h1>
             <p className="mt-2 text-sm leading-6 text-muted">
               The screen could not be displayed. Your saved records are not affected. Reload to
               try again.

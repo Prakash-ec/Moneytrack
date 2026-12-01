@@ -4,7 +4,7 @@ from datetime import UTC, date, datetime
 
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from app.core.time import today_ist
 from app.models.bank_account import BankAccount
@@ -21,7 +21,6 @@ from app.schemas.sms_ingest import SmsIngestRequest, SmsIngestResponse
 from app.services.bank_accounts import (
     find_account_by_identifier,
     recalculate_account_balance,
-    reconcile_account_to_reported,
     record_reported_balance,
 )
 from app.services.expenses import create_expense
@@ -45,10 +44,14 @@ def _get_or_create_source_message(
     user_id: int | None,
     payload: SmsIngestRequest,
     direction: str = "DEBIT",
+    processing_status: str = "PROCESSED",
+    classification: str | None = None,
+    evidence_summary: str | None = None,
+    raw_text_override: str | None = None,
 ) -> SmsSourceMessage | None:
     if not user_id:
         return None
-    body = payload.effective_body or ""
+    body = raw_text_override if raw_text_override is not None else (payload.effective_body or "")
     content_hash = hashlib.sha256(body.encode("utf-8")).hexdigest() if body else None
 
     source_msg = None
@@ -60,16 +63,21 @@ def _get_or_create_source_message(
             )
         )
     if not source_msg:
+        resolved_class = (
+            classification
+            or getattr(payload, "classification", None)
+            or ("BANK_CREDIT" if direction == "CREDIT" else "BANK_DEBIT")
+        )
         source_msg = SmsSourceMessage(
             user_id=user_id,
             sender_id=(payload.sender or payload.bank_name or "SMS")[:50],
             received_at_ms=payload.effective_timestamp_ms,
             content_hash=content_hash,
-            classification=getattr(payload, "classification", None)
-            or ("BANK_CREDIT" if direction == "CREDIT" else "BANK_DEBIT"),
+            classification=resolved_class,
             parser_version="v2.0",
-            evidence_summary=f"Ingested {direction} of {payload.amount_paise} paise from {payload.bank_name or 'Bank'}",
-            processing_status="PROCESSED",
+            evidence_summary=evidence_summary
+            or f"Ingested {direction} of {payload.amount_paise} paise from {payload.bank_name or 'Bank'}",
+            processing_status=processing_status,
         )
         try:
             with db.begin_nested():
@@ -83,6 +91,10 @@ def _get_or_create_source_message(
                         SmsSourceMessage.content_hash == content_hash,
                     )
                 )
+    elif source_msg.processing_status == "PENDING_REVIEW" and processing_status == "PROCESSED":
+        source_msg.processing_status = processing_status
+        if classification:
+            source_msg.classification = classification
     return source_msg
 
 
@@ -179,6 +191,25 @@ def ingest_sms_transaction(
     elif raw_direction in ("DEBIT", "OUTFLOW", "SPENT", "PAID"):
         direction = "DEBIT"
     else:
+        if user_id is not None:
+            fallback_evidence = payload.effective_body or (
+                f"{payload.sender or ''}|{payload.transaction_date or ''}|"
+                f"{payload.amount_paise}|{payload.merchant_or_payer or ''}|{payload.reference or ''}"
+            )
+            _get_or_create_source_message(
+                db,
+                user_id=user_id,
+                payload=payload,
+                direction="UNKNOWN",
+                processing_status="PENDING_REVIEW",
+                classification=getattr(payload, "classification", None) or "AMBIGUOUS_REVIEW",
+                evidence_summary=(
+                    f"Ambiguous direction SMS of {payload.amount_paise} paise "
+                    f"from {payload.bank_name or payload.sender or 'Bank'}"
+                ),
+                raw_text_override=fallback_evidence,
+            )
+            db.commit()
         return SmsIngestResponse(
             created=False,
             replayed=False,
@@ -265,9 +296,19 @@ def ingest_sms_transaction(
                 icon="building",
                 is_archived=False,
             )
-            db.add(account)
-            db.commit()
-            db.refresh(account)
+            try:
+                with db.begin_nested():
+                    db.add(account)
+                    db.flush()
+            except IntegrityError:
+                account = db.scalar(
+                    select(BankAccount).where(
+                        BankAccount.user_id == user_id,
+                        BankAccount.is_archived.is_(False),
+                        (BankAccount.account_number_mask == mask)
+                        | (BankAccount.account_name == acct_name),
+                    )
+                )
 
     account_id = account.id if account else None
     account_name = account.account_name if account else None
@@ -349,16 +390,17 @@ def ingest_sms_transaction(
             )
         )
         if source_msg:
-            # Check existing evidence links
+            # Check existing evidence links (strict tenant isolation)
             evidence = db.scalar(
                 select(TransactionEvidence).where(
-                    TransactionEvidence.sms_message_id == source_msg.id
+                    TransactionEvidence.sms_message_id == source_msg.id,
+                    TransactionEvidence.user_id == user_id,
                 )
             )
             if evidence:
                 if evidence.expense_id:
                     exp = db.get(Expense, evidence.expense_id)
-                    if exp:
+                    if exp and exp.user_id == user_id:
                         return SmsIngestResponse(
                             created=False,
                             replayed=True,
@@ -382,7 +424,7 @@ def ingest_sms_transaction(
                         )
                 elif evidence.income_id:
                     inc = db.get(Income, evidence.income_id)
-                    if inc:
+                    if inc and inc.user_id == user_id:
                         return SmsIngestResponse(
                             created=False,
                             replayed=True,
@@ -423,6 +465,18 @@ def ingest_sms_transaction(
                         existing_exp.amount_paise,
                         payload.amount_paise,
                     )
+                    _get_or_create_source_message(
+                        db,
+                        user_id=user_id,
+                        payload=payload,
+                        direction="DEBIT",
+                        processing_status="CONFLICT_REVIEW",
+                        evidence_summary=(
+                            f"Conflicting debit amount ({payload.amount_paise} vs "
+                            f"{existing_exp.amount_paise} paise) for reference {clean_ref}"
+                        ),
+                    )
+                    db.commit()
                     return SmsIngestResponse(
                         created=False,
                         replayed=False,
@@ -487,6 +541,18 @@ def ingest_sms_transaction(
                         existing_inc.amount_paise,
                         payload.amount_paise,
                     )
+                    _get_or_create_source_message(
+                        db,
+                        user_id=user_id,
+                        payload=payload,
+                        direction="CREDIT",
+                        processing_status="CONFLICT_REVIEW",
+                        evidence_summary=(
+                            f"Conflicting credit amount ({payload.amount_paise} vs "
+                            f"{existing_inc.amount_paise} paise) for reference {clean_ref}"
+                        ),
+                    )
+                    db.commit()
                     return SmsIngestResponse(
                         created=False,
                         replayed=False,
@@ -539,17 +605,21 @@ def ingest_sms_transaction(
     # --- LAYER 3: Reconciling Existing Manual Transactions (Test 15) ---
     if user_id is not None:
         if direction == "DEBIT":
-            stmt = select(Expense).where(
-                Expense.user_id == user_id,
-                Expense.amount_paise == payload.amount_paise,
-                Expense.source == "manual",
-                Expense.expense_date == txn_date,
+            manual_exp_stmt = (
+                select(Expense)
+                .options(joinedload(Expense.sms_evidence))
+                .where(
+                    Expense.user_id == user_id,
+                    Expense.amount_paise == payload.amount_paise,
+                    Expense.source == "manual",
+                    Expense.expense_date == txn_date,
+                )
             )
             if account_id:
-                stmt = stmt.where(
+                manual_exp_stmt = manual_exp_stmt.where(
                     (Expense.account_id == account_id) | (Expense.account_id.is_(None))
                 )
-            manual_expenses = list(db.scalars(stmt).all())
+            manual_expenses = list(db.scalars(manual_exp_stmt).unique().all())
             unlinked_manual = [e for e in manual_expenses if not e.sms_evidence]
             if unlinked_manual:
                 matched_exp = unlinked_manual[0]
@@ -585,8 +655,12 @@ def ingest_sms_transaction(
                         confidence=payload.confidence or "HIGH",
                         source_evidence=effective_body,
                     )
+                current_bal = (
+                    recalculate_account_balance(db, account.id, commit=False)
+                    if account
+                    else None
+                )
                 db.commit()
-                current_bal = recalculate_account_balance(db, account.id) if account else None
                 return SmsIngestResponse(
                     created=False,
                     replayed=True,
@@ -606,15 +680,21 @@ def ingest_sms_transaction(
                 )
 
         elif direction == "CREDIT":
-            stmt = select(Income).where(
-                Income.user_id == user_id,
-                Income.amount_paise == payload.amount_paise,
-                Income.source == "manual",
-                Income.income_date == txn_date,
+            manual_inc_stmt = (
+                select(Income)
+                .options(joinedload(Income.sms_evidence))
+                .where(
+                    Income.user_id == user_id,
+                    Income.amount_paise == payload.amount_paise,
+                    Income.source == "manual",
+                    Income.income_date == txn_date,
+                )
             )
             if account_id:
-                stmt = stmt.where((Income.account_id == account_id) | (Income.account_id.is_(None)))
-            manual_incomes = list(db.scalars(stmt).all())
+                manual_inc_stmt = manual_inc_stmt.where(
+                    (Income.account_id == account_id) | (Income.account_id.is_(None))
+                )
+            manual_incomes = list(db.scalars(manual_inc_stmt).unique().all())
             unlinked_manual_inc = [inc for inc in manual_incomes if not inc.sms_evidence]
             if unlinked_manual_inc:
                 matched_inc = unlinked_manual_inc[0]
@@ -650,8 +730,12 @@ def ingest_sms_transaction(
                         confidence=payload.confidence or "HIGH",
                         source_evidence=effective_body,
                     )
+                current_bal = (
+                    recalculate_account_balance(db, account.id, commit=False)
+                    if account
+                    else None
+                )
                 db.commit()
-                current_bal = recalculate_account_balance(db, account.id) if account else None
                 return SmsIngestResponse(
                     created=False,
                     replayed=True,
@@ -680,8 +764,8 @@ def ingest_sms_transaction(
                 Expense.amount_paise == payload.amount_paise,
                 Expense.expense_date == txn_date,
             )
-            candidates = list(db.scalars(recent_exp_query).all())
-            for ex in candidates:
+            exp_candidates = list(db.scalars(recent_exp_query).all())
+            for ex in exp_candidates:
                 # 1. Distinct references -> separate transactions (Test 9)
                 ex_ref = _clean_ref(ex.bank_reference)
                 if clean_ref and ex_ref and clean_ref != ex_ref:
@@ -750,8 +834,8 @@ def ingest_sms_transaction(
                 Income.amount_paise == payload.amount_paise,
                 Income.income_date == txn_date,
             )
-            candidates = list(db.scalars(recent_inc_query).all())
-            for inc in candidates:
+            inc_candidates = list(db.scalars(recent_inc_query).all())
+            for inc in inc_candidates:
                 inc_ref = _clean_ref(inc.bank_reference)
                 if clean_ref and inc_ref and clean_ref != inc_ref:
                     continue  # Distinct transactions; do not merge
@@ -817,41 +901,47 @@ def ingest_sms_transaction(
     balance_recorded = False
 
     if direction == "CREDIT":
-        # Resolve income type (multi-tenant safe)
+        # Resolve income type (multi-tenant safe, user types preferred)
         suggestion = payload.suggested_category or ""
-        income_type = None
+        resolved_income_type: IncomeType | None = None
 
         if suggestion:
-            stmt = select(IncomeType).where(
+            it_stmt = select(IncomeType).where(
                 IncomeType.name.ilike(f"%{suggestion}%"),
                 IncomeType.is_archived.is_(False),
             )
             if user_id is not None:
-                stmt = stmt.where((IncomeType.user_id == user_id) | (IncomeType.user_id.is_(None)))
-            income_type = db.scalar(stmt)
+                it_stmt = it_stmt.where(
+                    (IncomeType.user_id == user_id) | (IncomeType.user_id.is_(None))
+                ).order_by(IncomeType.user_id.desc().nulls_last(), IncomeType.id.asc())
+            resolved_income_type = db.scalar(it_stmt)
 
-        if not income_type:
-            stmt = select(IncomeType).where(
+        if not resolved_income_type:
+            it_stmt2 = select(IncomeType).where(
                 IncomeType.name_key == "other_income",
                 IncomeType.is_archived.is_(False),
             )
             if user_id is not None:
-                stmt = stmt.where((IncomeType.user_id == user_id) | (IncomeType.user_id.is_(None)))
-            income_type = db.scalar(stmt)
+                it_stmt2 = it_stmt2.where(
+                    (IncomeType.user_id == user_id) | (IncomeType.user_id.is_(None))
+                ).order_by(IncomeType.user_id.desc().nulls_last(), IncomeType.id.asc())
+            resolved_income_type = db.scalar(it_stmt2)
 
-        if not income_type:
-            stmt = select(IncomeType).where(IncomeType.is_archived.is_(False))
+        if not resolved_income_type:
+            it_stmt3 = select(IncomeType).where(IncomeType.is_archived.is_(False))
             if user_id is not None:
-                stmt = stmt.where((IncomeType.user_id == user_id) | (IncomeType.user_id.is_(None)))
-            income_type = db.scalar(stmt)
+                it_stmt3 = it_stmt3.where(
+                    (IncomeType.user_id == user_id) | (IncomeType.user_id.is_(None))
+                ).order_by(IncomeType.user_id.desc().nulls_last(), IncomeType.id.asc())
+            resolved_income_type = db.scalar(it_stmt3)
 
-        if not income_type:
+        if not resolved_income_type:
             from app.services.expense_types import name_key
 
             default_key = name_key("Other Income")
             try:
                 with db.begin_nested():
-                    income_type = IncomeType(
+                    new_it = IncomeType(
                         user_id=user_id,
                         name="Other Income",
                         name_key=default_key,
@@ -859,23 +949,25 @@ def ingest_sms_transaction(
                         icon="wallet",
                         is_archived=False,
                     )
-                    db.add(income_type)
+                    db.add(new_it)
                     db.flush()
                 db.commit()
-                db.refresh(income_type)
+                db.refresh(new_it)
+                resolved_income_type = new_it
             except IntegrityError:
-                stmt = select(IncomeType).where(
+                it_fb = select(IncomeType).where(
                     IncomeType.name_key == default_key,
                     IncomeType.is_archived.is_(False),
                 )
                 if user_id is not None:
-                    stmt = stmt.where(
+                    it_fb = it_fb.where(
                         (IncomeType.user_id == user_id) | (IncomeType.user_id.is_(None))
                     )
-                income_type = db.scalar(stmt)
+                resolved_income_type = db.scalar(it_fb)
 
+        assert resolved_income_type is not None
         income_create = IncomeCreate(
-            income_type_id=income_type.id,
+            income_type_id=resolved_income_type.id,
             account_id=account_id,
             amount_paise=payload.amount_paise,
             income_date=txn_date,
@@ -903,7 +995,10 @@ def ingest_sms_transaction(
         # Check if this credit is a refund/reversal of an earlier expense
         body_lower = effective_body.lower()
         if user_id and any(k in body_lower for k in ("refund", "reversed", "reversal")):
-            from app.services.reversals import find_original_expense_for_refund, record_expense_refund
+            from app.services.reversals import (
+                find_original_expense_for_refund,
+                record_expense_refund,
+            )
 
             orig_exp = find_original_expense_for_refund(
                 db,
@@ -947,7 +1042,7 @@ def ingest_sms_transaction(
             )
             balance_recorded = True
         elif account:
-            recalculate_account_balance(db, account.id)
+            recalculate_account_balance(db, account.id, commit=False)
 
         db.commit()
         if account:
@@ -975,37 +1070,37 @@ def ingest_sms_transaction(
             else "Transaction replayed (idempotent).",
         )
 
-    elif direction == "DEBIT":
-        # Resolve expense type (multi-tenant safe)
+    else:
+        # Resolve expense type (multi-tenant safe, user types preferred)
         suggestion = payload.suggested_category or ""
-        expense_type = None
+        resolved_expense_type: ExpenseType | None = None
 
         if suggestion:
-            stmt = select(ExpenseType).where(
+            et_stmt = select(ExpenseType).where(
                 ExpenseType.name.ilike(f"%{suggestion}%"),
                 ExpenseType.is_archived.is_(False),
             )
             if user_id is not None:
-                stmt = stmt.where(
+                et_stmt = et_stmt.where(
                     (ExpenseType.user_id == user_id) | (ExpenseType.user_id.is_(None))
-                )
-            expense_type = db.scalar(stmt)
+                ).order_by(ExpenseType.user_id.desc().nulls_last(), ExpenseType.id.asc())
+            resolved_expense_type = db.scalar(et_stmt)
 
-        if not expense_type:
-            stmt = select(ExpenseType).where(ExpenseType.is_archived.is_(False))
+        if not resolved_expense_type:
+            et_stmt2 = select(ExpenseType).where(ExpenseType.is_archived.is_(False))
             if user_id is not None:
-                stmt = stmt.where(
+                et_stmt2 = et_stmt2.where(
                     (ExpenseType.user_id == user_id) | (ExpenseType.user_id.is_(None))
-                )
-            expense_type = db.scalar(stmt)
+                ).order_by(ExpenseType.user_id.desc().nulls_last(), ExpenseType.id.asc())
+            resolved_expense_type = db.scalar(et_stmt2)
 
-        if not expense_type:
+        if not resolved_expense_type:
             from app.services.expense_types import name_key
 
             default_key = name_key("Other")
             try:
                 with db.begin_nested():
-                    expense_type = ExpenseType(
+                    new_et = ExpenseType(
                         user_id=user_id,
                         name="Other",
                         name_key=default_key,
@@ -1013,21 +1108,23 @@ def ingest_sms_transaction(
                         icon="tag",
                         is_archived=False,
                     )
-                    db.add(expense_type)
+                    db.add(new_et)
                     db.flush()
                 db.commit()
-                db.refresh(expense_type)
+                db.refresh(new_et)
+                resolved_expense_type = new_et
             except IntegrityError:
-                stmt = select(ExpenseType).where(
+                et_fb = select(ExpenseType).where(
                     ExpenseType.name_key == default_key,
                     ExpenseType.is_archived.is_(False),
                 )
                 if user_id is not None:
-                    stmt = stmt.where(
+                    et_fb = et_fb.where(
                         (ExpenseType.user_id == user_id) | (ExpenseType.user_id.is_(None))
                     )
-                expense_type = db.scalar(stmt)
+                resolved_expense_type = db.scalar(et_fb)
 
+        assert resolved_expense_type is not None
         from app.core.constants import PaymentMethod
 
         method = PaymentMethod.OTHER
@@ -1040,7 +1137,7 @@ def ingest_sms_transaction(
             method = PaymentMethod.BANK_TRANSFER
 
         expense_create = ExpenseCreate(
-            expense_type_id=expense_type.id,
+            expense_type_id=resolved_expense_type.id,
             amount_paise=payload.amount_paise,
             expense_date=txn_date,
             note=payload.note or f"Auto-debit via SMS: {payload.merchant_or_payer or 'Outflow'}",
@@ -1090,7 +1187,7 @@ def ingest_sms_transaction(
             )
             balance_recorded = True
         elif account:
-            recalculate_account_balance(db, account.id)
+            recalculate_account_balance(db, account.id, commit=False)
 
         db.commit()
         if account:
@@ -1116,13 +1213,4 @@ def ingest_sms_transaction(
             message="Expense recorded and bank balance updated."
             if not replayed
             else "Transaction replayed (idempotent).",
-        )
-    else:
-        return SmsIngestResponse(
-            created=False,
-            transaction_type="queued",
-            account_id=account_id,
-            account_name=account_name,
-            available_balance_recorded=balance_recorded,
-            message="Ambiguous transaction direction; preserved for manual review.",
         )

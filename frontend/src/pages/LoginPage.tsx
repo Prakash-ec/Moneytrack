@@ -1,5 +1,5 @@
 import { AlertCircle, ArrowLeft, Check, ShieldCheck } from 'lucide-react'
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 
 import { BrandLogo } from '@/components/BrandLogo'
@@ -16,21 +16,26 @@ interface LoginPageProps {
 export function LoginPage({ initialMode }: LoginPageProps) {
   const [searchParams] = useSearchParams()
   const isRegisterFromQuery = searchParams.get('mode') === 'register' || initialMode === 'register'
-  useDocumentTitle(isRegisterFromQuery ? 'Create Account' : 'Sign In')
-  const { isAuthenticated, isLoading, setupStatus, login, register } = useAuth()
+  const { isAuthenticated, isLoading, setupStatus, login, register, dummyLogin } = useAuth()
   const navigate = useNavigate()
 
   // Determine initial mode: if instance is brand new (not configured), show register
   const isInitialSetup = setupStatus ? !setupStatus.is_configured : false
+  const hasManuallySwitchedRef = useRef(false)
   const [isRegisterMode, setIsRegisterMode] = useState<boolean>(
     () => isInitialSetup || isRegisterFromQuery,
   )
+  useDocumentTitle(isRegisterMode ? 'Create Account' : 'Sign In')
 
   useEffect(() => {
-    if (isInitialSetup || isRegisterFromQuery) {
+    if (isInitialSetup) {
+      setIsRegisterMode(true)
+    } else if (setupStatus && !setupStatus.allow_registration) {
+      setIsRegisterMode(false)
+    } else if (isRegisterFromQuery && !hasManuallySwitchedRef.current) {
       setIsRegisterMode(true)
     }
-  }, [isInitialSetup, isRegisterFromQuery])
+  }, [isInitialSetup, isRegisterFromQuery, setupStatus])
 
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -38,14 +43,32 @@ export function LoginPage({ initialMode }: LoginPageProps) {
   const [fullName, setFullName] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
+  const [dummySubmitting, setDummySubmitting] = useState(false)
 
   if (!isLoading && isAuthenticated) {
     return <Navigate to="/" replace />
   }
 
+  const backendUnavailable = Boolean(setupStatus?.backend_unavailable)
   const allowRegistration = setupStatus
     ? !setupStatus.is_configured || setupStatus.allow_registration
     : false
+  const allowDummyLogin = Boolean(setupStatus?.allow_dummy_login) && !backendUnavailable
+
+  const handleDummyLogin = async () => {
+    setError(null)
+    setDummySubmitting(true)
+    try {
+      await dummyLogin({ full_name: fullName.trim() || undefined })
+      navigate('/', { replace: true })
+    } catch (err: unknown) {
+      setError(
+        err instanceof Error ? err.message : 'Dummy login failed. Please try again.',
+      )
+    } finally {
+      setDummySubmitting(false)
+    }
+  }
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
@@ -89,6 +112,7 @@ export function LoginPage({ initialMode }: LoginPageProps) {
   }
 
   const switchMode = (register: boolean) => {
+    hasManuallySwitchedRef.current = true
     setError(null)
     setIsRegisterMode(register)
   }
@@ -100,19 +124,19 @@ export function LoginPage({ initialMode }: LoginPageProps) {
       : 'Sign in to your ledger'
 
   return (
-    <div className="min-h-dvh bg-bg text-text">
-      <div className="mx-auto grid min-h-dvh w-full max-w-6xl lg:grid-cols-[1fr_0.9fr]">
-        <aside className="hidden flex-col justify-between border-r border-border px-10 py-10 lg:flex">
+    <div className="min-h-dvh bg-bg text-text pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
+      <div className="mx-auto grid min-h-dvh w-full max-w-6xl lg:grid-cols-[1.05fr_0.95fr]">
+        <aside className="hidden flex-col justify-between border-r border-border bg-sidebar px-10 py-10 lg:flex">
           <div className="flex items-center gap-2.5">
-            <BrandLogo variant="squircle" size={36} />
-            <span className="font-display text-[15px] font-semibold tracking-[-0.02em]">
+            <BrandLogo variant="icon" size={24} />
+            <span className="font-display text-[15px] font-medium tracking-[-0.02em]">
               MoneyTrack
             </span>
           </div>
 
           <div className="max-w-md">
-            <p className="text-[11px] font-medium text-muted">Private personal ledger</p>
-            <h1 className="mt-2 font-display text-[34px] font-semibold leading-[1.12] tracking-[-0.03em]">
+            <p className="text-[12px] font-medium text-muted">Private personal ledger</p>
+            <h1 className="mt-2 font-display text-[34px] font-medium leading-[1.08] tracking-[-0.03em]">
               Your figures stay exact, and your history stays yours.
             </h1>
             <ul className="mt-6 space-y-3 text-[13px] leading-6 text-muted">
@@ -159,13 +183,13 @@ export function LoginPage({ initialMode }: LoginPageProps) {
           <div className="flex flex-1 items-center justify-center py-8">
             <div className="w-full max-w-[400px]">
               <div className="flex items-center gap-2.5 lg:hidden">
-                <BrandLogo variant="squircle" size={36} />
-                <span className="font-display text-[15px] font-semibold tracking-[-0.02em]">
+                <BrandLogo variant="icon" size={24} />
+                <span className="font-display text-[15px] font-medium tracking-[-0.02em]">
                   MoneyTrack
                 </span>
               </div>
 
-              <h2 className="mt-5 font-display text-[24px] font-semibold leading-tight tracking-[-0.025em] lg:mt-0">
+              <h2 className="mt-5 font-display text-[24px] font-medium leading-tight tracking-[-0.025em] lg:mt-0">
                 {heading}
               </h2>
               <p className="mt-1 text-[13px] leading-5 text-muted">
@@ -187,6 +211,19 @@ export function LoginPage({ initialMode }: LoginPageProps) {
                   </div>
                 ) : null}
 
+                {backendUnavailable ? (
+                  <div
+                    className="mb-5 flex items-start gap-2.5 rounded-lg border border-danger-border bg-danger-soft p-3 text-[12px] leading-5 text-danger"
+                    role="alert"
+                  >
+                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>
+                      Cannot reach the MoneyTrack API server. Start the backend (for local dev, run{' '}
+                      <code className="font-mono">.\start-dev.ps1</code>) and refresh.
+                    </span>
+                  </div>
+                ) : null}
+
                 {error ? (
                   <div
                     className="mb-5 flex items-start gap-2.5 rounded-lg border border-danger-border bg-danger-soft p-3 text-[12px] leading-5 text-danger"
@@ -199,7 +236,7 @@ export function LoginPage({ initialMode }: LoginPageProps) {
 
                 {!isInitialSetup && allowRegistration ? (
                   <div
-                    className="mb-5 grid grid-cols-2 rounded-lg border border-border bg-surface-raised p-1"
+                    className="mb-5 grid grid-cols-2 rounded-lg border border-border bg-bg p-1"
                     role="tablist"
                     aria-label="Authentication mode"
                   >
@@ -210,8 +247,8 @@ export function LoginPage({ initialMode }: LoginPageProps) {
                       onClick={() => switchMode(false)}
                       className={
                         !isRegisterMode
-                          ? 'h-8 rounded-md bg-surface text-[12px] font-semibold text-text shadow-sm'
-                          : 'h-8 rounded-md text-[12px] font-medium text-muted transition-colors hover:text-text'
+                          ? 'h-8 rounded-md border border-border bg-surface-raised text-[12px] font-medium text-text shadow-highlight'
+                          : 'h-8 rounded-md border border-transparent text-[12px] font-medium text-muted transition-colors hover:text-text'
                       }
                     >
                       Sign in
@@ -223,8 +260,8 @@ export function LoginPage({ initialMode }: LoginPageProps) {
                       onClick={() => switchMode(true)}
                       className={
                         isRegisterMode
-                          ? 'h-8 rounded-md bg-surface text-[12px] font-semibold text-text shadow-sm'
-                          : 'h-8 rounded-md text-[12px] font-medium text-muted transition-colors hover:text-text'
+                          ? 'h-8 rounded-md border border-border bg-surface-raised text-[12px] font-medium text-text shadow-highlight'
+                          : 'h-8 rounded-md border border-transparent text-[12px] font-medium text-muted transition-colors hover:text-text'
                       }
                     >
                       Create account
@@ -289,6 +326,7 @@ export function LoginPage({ initialMode }: LoginPageProps) {
                     type="submit"
                     size="lg"
                     loading={submitting}
+                    disabled={submitting || dummySubmitting}
                     className="mt-1 w-full justify-center"
                   >
                     {isInitialSetup
@@ -298,6 +336,25 @@ export function LoginPage({ initialMode }: LoginPageProps) {
                         : 'Sign in'}
                   </Button>
                 </form>
+
+                {allowDummyLogin ? (
+                  <div className="mt-4 border-t border-border pt-4">
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="lg"
+                      loading={dummySubmitting}
+                      disabled={submitting || dummySubmitting}
+                      onClick={() => void handleDummyLogin()}
+                      className="w-full justify-center"
+                    >
+                      Continue with Demo Account
+                    </Button>
+                    <p className="mt-2 text-center text-[11px] leading-4 text-muted">
+                      Temporary dummy login (demo@moneytrack.dev) until Firebase Auth is integrated.
+                    </p>
+                  </div>
+                ) : null}
               </Panel>
 
               {!isInitialSetup && allowRegistration ? (
@@ -313,7 +370,7 @@ export function LoginPage({ initialMode }: LoginPageProps) {
                 </p>
               ) : null}
 
-              {!isInitialSetup && !allowRegistration ? (
+              {!isInitialSetup && !allowRegistration && !backendUnavailable ? (
                 <p className="mt-4 text-center text-[12px] leading-5 text-muted">
                   Registration is closed on this instance. Ask the administrator for access.
                 </p>

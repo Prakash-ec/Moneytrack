@@ -3,6 +3,7 @@ from typing import Literal
 
 from pydantic import BaseModel
 
+from app.schemas.cashflow import CashFlowSummary
 from app.schemas.common import Direction
 from app.schemas.expense import ExpenseRead
 
@@ -120,3 +121,15 @@ class ComparisonRead(BaseModel):
     change_percent: float | None
     direction: Direction
     by_type: list[TypeComparison]
+
+
+class DashboardRead(BaseModel):
+    """Single-roundtrip authoritative dashboard payload."""
+
+    summary: SummaryRead
+    cashflow: CashFlowSummary
+    by_type: ByTypeRead
+    trends: TrendsRead
+    recent_expenses: list[ExpenseRead]
+    budget_summary: dict
+    unread_notifications: int = 0

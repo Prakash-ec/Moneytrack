@@ -12,7 +12,8 @@ required.
 from __future__ import annotations
 
 import re
-from typing import Any, Sequence
+from collections.abc import Sequence
+from typing import Any
 
 from app.models.expense_type import ExpenseType
 
@@ -51,7 +52,7 @@ def build_learnings(
 
     learnings: dict[str, str] = {}
     for merchant, counts in merchant_type_counts.items():
-        learnings[merchant] = max(counts, key=counts.get)
+        learnings[merchant] = max(counts, key=lambda name: counts[name])
 
     return learnings
 

@@ -10,6 +10,7 @@ import {
   Smartphone,
   Wallet,
 } from 'lucide-react'
+import { motion } from 'motion/react'
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 
@@ -18,6 +19,13 @@ import { PageHeader } from '@/components/PageHeader'
 import { PeriodPicker } from '@/components/PeriodPicker'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
+import {
+  ScaleProgressBar,
+  SPRING_INDICATOR,
+  StaggerGroup,
+  StaggerItem,
+  ViewSwap,
+} from '@/components/ui/motion'
 import { Panel, PanelHeader } from '@/components/ui/Panel'
 import { EmptyState, ErrorState, PageSkeleton } from '@/components/ui/States'
 import { ExpenseDonut } from '@/components/charts/ExpenseDonut'
@@ -39,9 +47,22 @@ const PAYMENT_METHOD_META: Record<
 > = {
   upi: { label: 'UPI / QR', icon: Smartphone, color: 'var(--chart-1)' },
   card: { label: 'Card', icon: CreditCard, color: 'var(--chart-2)' },
+  debit_card: { label: 'Debit card', icon: CreditCard, color: 'var(--chart-2)' },
+  credit_card: { label: 'Credit card', icon: CreditCard, color: 'var(--chart-4)' },
   cash: { label: 'Cash', icon: Banknote, color: 'var(--chart-3)' },
   netbanking: { label: 'Net banking / IMPS', icon: Building2, color: 'var(--chart-5)' },
+  net_banking: { label: 'Net banking / IMPS', icon: Building2, color: 'var(--chart-5)' },
+  bank_transfer: { label: 'Bank transfer', icon: Building2, color: 'var(--chart-5)' },
+  wallet: { label: 'Wallet', icon: Wallet, color: 'var(--chart-4)' },
+  cheque: { label: 'Cheque', icon: Building2, color: 'var(--muted-2)' },
   other: { label: 'Other', icon: Wallet, color: 'var(--muted-2)' },
+}
+
+function formatPaymentMethodLabel(method: string): string {
+  const mapped = PAYMENT_METHOD_META[method]?.label
+  if (mapped) return mapped
+  const cleaned = method.replace(/_/g, ' ').trim()
+  return cleaned ? cleaned.charAt(0).toUpperCase() + cleaned.slice(1) : 'Other'
 }
 
 const QUICK_PRESETS: Array<{ label: string; preset: PeriodPreset }> = [
@@ -132,7 +153,7 @@ export function BreakdownPage({ embedded = false }: { embedded?: boolean } = {})
     return Object.entries(methodTotals)
       .map(([method, data]) => ({
         method,
-        label: PAYMENT_METHOD_META[method]?.label || method,
+        label: formatPaymentMethodLabel(method),
         icon: PAYMENT_METHOD_META[method]?.icon || Wallet,
         color: PAYMENT_METHOD_META[method]?.color || 'var(--muted-2)',
         total: data.total,
@@ -193,18 +214,12 @@ export function BreakdownPage({ embedded = false }: { embedded?: boolean } = {})
             title="Spending breakdown"
             description={`${formatRangeLabel(period.range)} · Categories, payment modes and merchants`}
             actions={
-              <>
-                <PeriodPicker
-                  preset={period.preset}
-                  range={period.range}
-                  onPresetChange={period.setPreset}
-                  onCustomChange={period.setCustomRange}
-                />
-                <Button variant="primary" onClick={() => openCreate()}>
-                  <Plus className="h-4 w-4" aria-hidden="true" />
-                  Add expense
-                </Button>
-              </>
+              <PeriodPicker
+                preset={period.preset}
+                range={period.range}
+                onPresetChange={period.setPreset}
+                onCustomChange={period.setCustomRange}
+              />
             }
           />
         ) : null}
@@ -231,32 +246,40 @@ export function BreakdownPage({ embedded = false }: { embedded?: boolean } = {})
 
         {hasExpenses ? (
           <>
-            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-              <Metric
-                label="Spent"
-                value={formatINR(summary?.total_paise ?? 0)}
-                hint={`${summary?.transaction_count ?? expenses.length} transactions`}
-                icon={Wallet}
-              />
-              <Metric
-                label="Average ticket"
-                value={formatINR(summary?.average_paise ?? 0)}
-                hint="Per transaction"
-                icon={Receipt}
-              />
-              <Metric
-                label="Largest category"
-                value={topType ? topType.name : 'None'}
-                hint={topType ? `${formatPercent(topType.share_percent)}% of spend` : 'No spend'}
-                icon={PieChart}
-              />
-              <Metric
-                label="Active categories"
-                value={String(rawItems.length)}
-                hint="In this period"
-                icon={Layers}
-              />
-            </div>
+            <StaggerGroup staggerSeconds={0.03} className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+              <StaggerItem>
+                <Metric
+                  label="Spent"
+                  value={formatINR(summary?.total_paise ?? 0)}
+                  hint={`${summary?.transaction_count ?? expenses.length} transactions`}
+                  icon={Wallet}
+                />
+              </StaggerItem>
+              <StaggerItem>
+                <Metric
+                  label="Average ticket"
+                  value={formatINR(summary?.average_paise ?? 0)}
+                  hint="Per transaction"
+                  icon={Receipt}
+                />
+              </StaggerItem>
+              <StaggerItem>
+                <Metric
+                  label="Largest category"
+                  value={topType ? topType.name : 'None'}
+                  hint={topType ? `${formatPercent(topType.share_percent)}% of spend` : 'No spend'}
+                  icon={PieChart}
+                />
+              </StaggerItem>
+              <StaggerItem>
+                <Metric
+                  label="Active categories"
+                  value={String(rawItems.length)}
+                  hint="In this period"
+                  icon={Layers}
+                />
+              </StaggerItem>
+            </StaggerGroup>
 
             <div className="mt-3 grid gap-3 lg:grid-cols-12">
               <Panel className="lg:col-span-7">
@@ -293,12 +316,11 @@ export function BreakdownPage({ embedded = false }: { embedded?: boolean } = {})
                         </Badge>
                       </div>
 
-                      <div className="mt-4 h-1.5 overflow-hidden rounded-full bg-surface-raised">
-                        <div
-                          className="h-full rounded-full bg-primary"
-                          style={{ width: `${Math.max(2, Math.min(100, topType.share_percent))}%` }}
-                        />
-                      </div>
+                      <ScaleProgressBar
+                        percent={topType.share_percent}
+                        trackClassName="mt-4 h-1.5"
+                        barClassName="bg-primary"
+                      />
 
                       <dl className="mt-5 space-y-2.5 border-t border-border pt-4 text-[12px]">
                         <div className="flex items-baseline justify-between gap-3">
@@ -345,24 +367,33 @@ export function BreakdownPage({ embedded = false }: { embedded?: boolean } = {})
                     ['payments', 'Payment modes', paymentMethodStats.length],
                     ['merchants', 'Merchants', merchantStats.length],
                   ] as Array<[BreakdownTab, string, number]>
-                ).map(([id, label, count]) => (
-                  <button
-                    key={id}
-                    type="button"
-                    role="tab"
-                    aria-selected={activeTab === id}
-                    onClick={() => setActiveTab(id)}
-                    className={cn(
-                      'inline-flex h-8 items-center justify-center gap-1.5 rounded-md px-2.5 text-[11px] font-medium transition-colors',
-                      activeTab === id
-                        ? 'bg-surface-raised text-text shadow-sm'
-                        : 'text-muted hover:text-text',
-                    )}
-                  >
-                    {label}
-                    <span className="font-mono text-[10px] text-muted">{count}</span>
-                  </button>
-                ))}
+                ).map(([id, label, count]) => {
+                  const selected = activeTab === id
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      role="tab"
+                      aria-selected={selected}
+                      onClick={() => setActiveTab(id)}
+                      className={cn(
+                        'relative inline-flex h-8 items-center justify-center gap-1.5 rounded-md px-2.5 text-[11px] font-medium transition-colors',
+                        selected ? 'text-text' : 'text-muted hover:text-text',
+                      )}
+                    >
+                      {selected ? (
+                        <motion.span
+                          layoutId="breakdown-subtab-pill"
+                          transition={SPRING_INDICATOR}
+                          className="absolute inset-0 rounded-md bg-surface-raised shadow-sm"
+                          aria-hidden="true"
+                        />
+                      ) : null}
+                      <span className="relative z-10">{label}</span>
+                      <span className="relative z-10 font-mono text-[10px] text-muted">{count}</span>
+                    </button>
+                  )
+                })}
               </div>
 
               {activeTab === 'categories' ? (
@@ -388,7 +419,8 @@ export function BreakdownPage({ embedded = false }: { embedded?: boolean } = {})
               ) : null}
             </div>
 
-            {activeTab === 'categories' ? (
+            <ViewSwap viewKey={activeTab}>
+              {activeTab === 'categories' ? (
               <Panel className="mt-3 overflow-hidden">
                 <PanelHeader
                   title="Categories"
@@ -426,15 +458,11 @@ export function BreakdownPage({ embedded = false }: { embedded?: boolean } = {})
                         </div>
 
                         <div className="mt-2 flex items-center gap-2.5">
-                          <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-surface-raised">
-                            <div
-                              className="h-full rounded-full"
-                              style={{
-                                width: `${Math.min(100, Math.max(2, item.share_percent))}%`,
-                                backgroundColor: item.color || 'var(--chart-1)',
-                              }}
-                            />
-                          </div>
+                          <ScaleProgressBar
+                            percent={item.share_percent}
+                            trackClassName="h-1.5 flex-1"
+                            barColor={item.color || 'var(--chart-1)'}
+                          />
                           <span className="w-10 shrink-0 text-right font-mono text-[10px] tabular-nums text-muted">
                             {formatPercent(item.share_percent)}%
                           </span>
@@ -486,15 +514,11 @@ export function BreakdownPage({ embedded = false }: { embedded?: boolean } = {})
                           </p>
                         </div>
 
-                        <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-border">
-                          <div
-                            className="h-full rounded-full"
-                            style={{
-                              width: `${Math.max(3, item.share)}%`,
-                              backgroundColor: item.color,
-                            }}
-                          />
-                        </div>
+                        <ScaleProgressBar
+                          percent={item.share}
+                          trackClassName="mt-3 h-1.5 bg-border"
+                          barColor={item.color}
+                        />
                         <div className="mt-1.5 flex items-center justify-between text-[10px] text-muted">
                           <span>{item.share.toFixed(1)}% of spend</span>
                           <span>Avg {formatINR(Math.round(item.total / item.count))}</span>
@@ -550,6 +574,7 @@ export function BreakdownPage({ embedded = false }: { embedded?: boolean } = {})
                 )}
               </Panel>
             ) : null}
+            </ViewSwap>
           </>
         ) : (
           <Panel className="mt-4">

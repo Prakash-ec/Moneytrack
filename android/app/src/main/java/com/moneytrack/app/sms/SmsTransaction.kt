@@ -113,6 +113,7 @@ data class SyncResult(
     val replayed: Boolean,
     val expenseId: Int?,
     val error: String?,
+    val serverStatus: String? = null,
 )
 
 /**

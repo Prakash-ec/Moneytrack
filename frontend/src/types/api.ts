@@ -406,7 +406,9 @@ export interface AccountTransfer {
   amount_paise: number
   transfer_date: string
   reference: string | null
+  bank_reference?: string | null
   note: string | null
+  description?: string | null
   created_at: string
   from_account: BankAccount
   to_account: BankAccount
@@ -480,7 +482,10 @@ export interface SecurityAlert {
 export interface SecuritySummary {
   total_alerts: number
   needs_review_count: number
+  recognized_count?: number
   disputed_count: number
+  resolved_count?: number
+  has_pending_alerts?: boolean
   recent_alerts: SecurityAlert[]
 }
 
@@ -511,7 +516,7 @@ export interface NotificationLog {
   id: number
   title: string
   body: string
-  category: 'SECURITY' | 'WEEKLY_REPORT' | 'BUDGET' | 'SYSTEM'
+  category: 'SECURITY' | 'WEEKLY_REPORT' | 'BUDGET' | 'SMS_REVIEW' | 'SYSTEM'
   reference_id?: string | null
   is_read: boolean
   read_at?: string | null
@@ -530,7 +535,9 @@ export interface NotificationPreferences {
 
 export interface NotificationCenterSummary {
   unread_count: number
+  total_count?: number
   items: NotificationLog[]
+  preferences?: NotificationPreferences
 }
 
 // -------------------------------------------------------------
@@ -614,10 +621,76 @@ export interface TokenResponse {
   user: User
 }
 
+export type AuthProviderKind = 'local' | 'firebase'
+
+export interface AuthProviderStatus {
+  active_provider: AuthProviderKind
+  firebase_ready: boolean
+  supported_providers: AuthProviderKind[]
+  linked_providers: AuthProviderKind[]
+}
+
 export interface SetupStatus {
   is_configured: boolean
   user_count: number
   allow_registration: boolean
+  allow_dummy_login?: boolean
+  backend_unavailable?: boolean
+}
+
+export interface BudgetRead {
+  id: number
+  budget_period: string
+  amount_paise: number
+  created_at: string
+  updated_at: string
+}
+
+export interface CategoryBudgetRead {
+  id: number
+  category: string
+  budget_period: string
+  amount_paise: number
+  created_at: string
+  updated_at: string
+}
+
+export interface BudgetCategoryBreakdownItem {
+  budget_paise: number
+  spent_paise: number
+  remaining_paise: number
+  percentage_used: number
+  transaction_count: number
+}
+
+export interface BudgetSummary {
+  budget: BudgetRead | null
+  spent: number
+  remaining: number | null
+  percentage_used: number | null
+  transaction_count: number
+  category_breakdown: Record<string, BudgetCategoryBreakdownItem>
+}
+
+export interface BudgetCreateInput {
+  budget_period: string
+  amount_paise: number
+}
+
+export interface CategoryBudgetCreateInput {
+  category: string
+  budget_period: string
+  amount_paise: number
+}
+
+export interface DashboardData {
+  summary: AnalyticsSummary
+  cashflow: CashFlowSummary
+  by_type: ByTypeResponse
+  trends: TrendsResponse
+  recent_expenses: Expense[]
+  budget_summary: BudgetSummary
+  unread_notifications: number
 }
 
 

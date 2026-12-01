@@ -1,10 +1,12 @@
-import { ArrowDownLeft, ArrowLeftRight, Plus, Receipt, ScanLine } from 'lucide-react'
+import { ArrowDownLeft, ArrowLeftRight, Receipt, ScanLine } from 'lucide-react'
+import { motion } from 'motion/react'
 import { Link, useSearchParams } from 'react-router-dom'
 
 import { AppPage } from '@/components/AppPage'
 import { PageHeader } from '@/components/PageHeader'
 import { PeriodPicker } from '@/components/PeriodPicker'
 import { Button } from '@/components/ui/Button'
+import { SPRING_INDICATOR, ViewSwap } from '@/components/ui/motion'
 import { useExpenseDialog } from '@/components/ExpenseDialogProvider'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { usePeriod } from '@/hooks/usePeriod'
@@ -50,7 +52,7 @@ export function TransactionsPage() {
   useDocumentTitle('Transactions & Ledger')
   const period = usePeriod()
   const [searchParams, setSearchParams] = useSearchParams()
-  const { openCreate, openScanReceipt } = useExpenseDialog()
+  const { openScanReceipt } = useExpenseDialog()
 
   const tabParam = searchParams.get('tab') as TransactionTab | null
   const activeTab: TransactionTab =
@@ -78,16 +80,10 @@ export function TransactionsPage() {
               onCustomChange={period.setCustomRange}
             />
             {activeTab === 'expenses' ? (
-              <>
-                <Button variant="secondary" onClick={openScanReceipt} className="hidden sm:inline-flex">
-                  <ScanLine className="h-4 w-4" aria-hidden="true" />
-                  Scan receipt
-                </Button>
-                <Button variant="primary" onClick={() => openCreate()}>
-                  <Plus className="h-4 w-4" aria-hidden="true" />
-                  Add expense
-                </Button>
-              </>
+              <Button variant="secondary" onClick={openScanReceipt} className="hidden sm:inline-flex">
+                <ScanLine className="h-4 w-4" aria-hidden="true" />
+                Scan receipt
+              </Button>
             ) : null}
           </>
         }
@@ -110,15 +106,21 @@ export function TransactionsPage() {
                 aria-controls="ledger-panel"
                 onClick={() => handleTabChange(tab.id)}
                 className={cn(
-                  'inline-flex h-9 items-center justify-center gap-1.5 rounded-md px-3 text-[12px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30',
-                  selected
-                    ? 'bg-surface-raised text-text shadow-sm'
-                    : 'text-muted hover:text-text',
+                  'relative inline-flex h-9 items-center justify-center gap-1.5 rounded-md px-3 text-[12px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30',
+                  selected ? 'text-text' : 'text-muted hover:text-text',
                 )}
               >
-                <tab.icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span className="sm:hidden">{tab.shortLabel}</span>
-                <span className="hidden sm:inline">{tab.label}</span>
+                {selected ? (
+                  <motion.span
+                    layoutId="ledger-tab-pill"
+                    transition={SPRING_INDICATOR}
+                    className="absolute inset-0 rounded-md bg-surface-raised shadow-sm"
+                    aria-hidden="true"
+                  />
+                ) : null}
+                <tab.icon className="relative z-10 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span className="relative z-10 sm:hidden">{tab.shortLabel}</span>
+                <span className="relative z-10 hidden sm:inline">{tab.label}</span>
               </button>
             )
           })}
@@ -129,11 +131,13 @@ export function TransactionsPage() {
         </p>
       </div>
 
-      <div id="ledger-panel" role="tabpanel" className="mt-4">
-        {activeTab === 'expenses' ? <ExpensesPage embedded /> : null}
-        {activeTab === 'income' ? <IncomePage embedded /> : null}
-        {activeTab === 'transfers' ? <TransfersPage embedded /> : null}
-      </div>
+      <ViewSwap viewKey={activeTab} className="mt-4">
+        <div id="ledger-panel" role="tabpanel">
+          {activeTab === 'expenses' ? <ExpensesPage embedded /> : null}
+          {activeTab === 'income' ? <IncomePage embedded /> : null}
+          {activeTab === 'transfers' ? <TransfersPage embedded /> : null}
+        </div>
+      </ViewSwap>
 
       {activeTab === 'expenses' ? (
         <p className="mt-4 text-[11px] leading-5 text-muted">

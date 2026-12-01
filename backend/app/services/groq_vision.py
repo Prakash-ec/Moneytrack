@@ -12,8 +12,9 @@ import base64
 import json
 import logging
 import re
+from collections.abc import Sequence
 from datetime import date
-from typing import Any, Sequence
+from typing import Any
 
 import httpx
 
@@ -156,38 +157,39 @@ def _encode_image(data: bytes) -> str:
 def _normalize_amount(value: Any, is_paise: bool | None = None) -> int | None:
     """Coerce a Groq-returned total into integer paise, with bounds sanity check.
 
-    If is_paise is True, the input is already in paise and is not scaled.
-    If is_paise is False, the input is in Rupees and is multiplied by 100.
-    If is_paise is None, applies legacy heuristic for backwards-compatibility.
+    Uses Decimal arithmetic to preserve exact paise precision without float rounding drift.
     """
-    if value is None:
+    from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+
+    if value is None or isinstance(value, bool):
         return None
-    is_decimal_str = False
     try:
         if isinstance(value, str):
             clean = re.sub(r"[^\d.]", "", value.strip())
-            num = float(clean) if clean else None
+            if not clean or clean.count(".") > 1:
+                return None
+            dec = Decimal(clean)
             is_decimal_str = "." in clean
         else:
-            num = float(value)
-            is_decimal_str = (num % 1 != 0)
-    except (TypeError, ValueError):
+            dec = Decimal(str(value))
+            is_decimal_str = dec != dec.to_integral_value()
+    except (InvalidOperation, TypeError, ValueError):
         return None
-    if num is None or num != num or num == float("inf") or num <= 0:
+    if not dec.is_finite() or dec <= 0:
         return None
 
+    def _to_int(d: Decimal) -> int:
+        return int(d.quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+
     if is_paise is True:
-        paise = int(round(num))
+        paise = _to_int(dec)
     elif is_paise is False:
-        paise = int(round(num * 100))
+        paise = _to_int(dec * 100)
     else:
-        # If explicitly given with decimals, or fractional rupees, express in paise (* 100)
-        if is_decimal_str or (num % 1 != 0):
-            paise = int(round(num * 100))
-        elif num < 1000:
-            paise = int(round(num * 100))
+        if is_decimal_str or (dec != dec.to_integral_value()) or dec < Decimal("1000"):
+            paise = _to_int(dec * 100)
         else:
-            paise = int(round(num))
+            paise = _to_int(dec)
 
     if paise < MIN_TOTAL_PAISE or paise > MAX_TOTAL_PAISE:
         return None

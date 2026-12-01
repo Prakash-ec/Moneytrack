@@ -1,3 +1,4 @@
+import { useReducedMotion } from 'motion/react'
 import {
   Bar,
   BarChart,
@@ -31,13 +32,15 @@ function BarTooltip({
   if (!active || !payload?.length) return null
   const item = payload[0].payload
   return (
-    <div className="rounded-xl border border-line bg-surface px-3 py-2 shadow-lift">
-      <p className="flex items-center gap-2 text-xs font-semibold text-ink">
+    <div className="rounded-lg border border-border-strong bg-surface-raised px-3 py-2 shadow-lift">
+      <p className="flex items-center gap-2 text-[12px] font-medium text-text">
         <span className="h-2 w-2 rounded-full" style={{ backgroundColor: item.color }} />
         {item.name}
       </p>
-      <p className="tabular mt-1 text-sm font-semibold text-ink">{formatINR(item.total)}</p>
-      <p className="text-xs text-muted">{formatPercent(item.share)}% of period spend</p>
+      <p className="mt-1 font-mono text-[14px] font-medium tabular-nums text-text">
+        {formatINR(item.total)}
+      </p>
+      <p className="font-mono text-[11px] text-muted">{formatPercent(item.share)}% of spend</p>
     </div>
   )
 }
@@ -49,6 +52,7 @@ export function TypeBarChart({
   items: TypeBreakdown[]
   onSelect?: (typeId: number) => void
 }) {
+  const prefersReduced = useReducedMotion()
   const data: BarDatum[] = items.slice(0, 8).map((item) => ({
     id: item.expense_type_id,
     name: item.name,
@@ -57,7 +61,7 @@ export function TypeBarChart({
     share: item.share_percent,
     color: item.color,
   }))
-  const height = Math.max(230, data.length * 46 + 50)
+  const height = Math.max(230, data.length * 44 + 48)
 
   return (
     <div
@@ -73,37 +77,39 @@ export function TypeBarChart({
           margin={{ top: 4, right: 12, left: 0, bottom: 4 }}
           barCategoryGap={10}
         >
-          <CartesianGrid horizontal={false} stroke="#8CA39B" strokeOpacity={0.16} strokeDasharray="3 6" />
+          <CartesianGrid horizontal={false} stroke="var(--chart-grid)" strokeDasharray="3 5" />
           <XAxis
             type="number"
             tickLine={false}
             axisLine={false}
-            tick={{ fill: '#8CA39B', fontSize: 11 }}
+            tick={{ fill: 'var(--muted-2)', fontSize: 11, fontFamily: 'var(--font-mono)' }}
             tickFormatter={(value: number) => formatINRCompact(value)}
           />
           <YAxis
             type="category"
             dataKey="shortName"
-            width={104}
+            width={108}
             tickLine={false}
             axisLine={false}
-            tick={{ fill: '#8CA39B', fontSize: 11 }}
+            tick={{ fill: 'var(--muted)', fontSize: 12 }}
           />
-          <Tooltip cursor={{ fill: '#8CA39B', fillOpacity: 0.06 }} content={<BarTooltip />} />
+          <Tooltip cursor={{ fill: 'rgba(255, 255, 255, 0.04)' }} content={<BarTooltip />} />
           <Bar
             dataKey="total"
-            radius={[0, 6, 6, 0]}
-            maxBarSize={26}
-            animationDuration={650}
+            radius={[0, 4, 4, 0]}
+            maxBarSize={24}
+            isAnimationActive={!prefersReduced}
+            animationDuration={340}
+            animationEasing="ease-out"
             onClick={(entry) => {
               const datum = entry as unknown as BarDatum
               if (datum?.id) onSelect?.(datum.id)
             }}
           >
-            {data.map((entry) => (
+            {data.map((entry, idx) => (
               <Cell
                 key={entry.id}
-                fill={entry.color}
+                fill={idx === 0 ? 'var(--primary)' : entry.color}
                 className={onSelect ? 'cursor-pointer' : undefined}
               />
             ))}

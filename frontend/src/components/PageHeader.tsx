@@ -24,19 +24,19 @@ export function PageHeader({
   return (
     <header
       className={cn(
-        'mb-5 flex flex-col gap-3 sm:mb-6 sm:flex-row sm:items-end sm:justify-between',
+        'mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between',
         className,
       )}
     >
       <div className="min-w-0">
         {eyebrow ? (
-          <p className="text-[11px] font-medium leading-none text-muted">{eyebrow}</p>
+          <p className="text-[12px] font-normal leading-none text-subtle">{eyebrow}</p>
         ) : null}
-        <h1 className="mt-1 font-display text-[22px] font-semibold leading-tight tracking-[-0.02em] text-text sm:text-[26px]">
+        <h1 className="mt-1 font-display text-[28px] font-medium leading-[1.15] tracking-[-0.025em] text-text sm:text-[32px]">
           {title}
         </h1>
         {description ? (
-          <div className="mt-1 text-[13px] leading-5 text-muted">{description}</div>
+          <div className="mt-1.5 text-[13px] leading-5 text-muted">{description}</div>
         ) : null}
       </div>
       {effectiveAction ? (

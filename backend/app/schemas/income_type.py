@@ -28,6 +28,8 @@ class IncomeTypeRead(IncomeTypeBase):
     id: int
     name_key: str
     is_archived: bool
+    total_paise: int = 0
+    transaction_count: int = 0
     created_at: datetime
     updated_at: datetime
 

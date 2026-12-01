@@ -37,7 +37,7 @@ Transaction ID : BR000D0ABTKT
             "Rs 19 debited" to 1900L,
             "Rs. 19.00 debited" to 1900L,
             "INR 1,234.50 debited" to 123450L,
-            "Amount: Rs 1,000.00" to 100000L,
+            "Amount debited: Rs 1,000.00" to 100000L,
         )
         for ((input, expected) in cases) {
             val parsed = SmsParser.parse(input, "SBI", 1700000000000L)

@@ -15,10 +15,11 @@ def _engine_kwargs(database_url: str) -> dict:
     # Conservative PostgreSQL pool settings for Neon serverless & Render free-tier web services
     return {
         "pool_pre_ping": True,
-        "pool_recycle": 270,
-        "pool_size": 5,
-        "max_overflow": 5,
+        "pool_recycle": 240,
+        "pool_size": 3,
+        "max_overflow": 2,
         "pool_timeout": 30,
+        "connect_args": {"connect_timeout": 10},
     }
 
 

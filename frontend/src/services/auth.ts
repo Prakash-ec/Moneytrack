@@ -82,6 +82,30 @@ export function setStoredUser(user: User | null): void {
   }
 }
 
+async function parseAuthTokenResponse(response: Response, fallbackError: string): Promise<User> {
+  const text = await response.text()
+  let data: any = null
+  try {
+    data = JSON.parse(text)
+  } catch {
+    // non-json response
+  }
+
+  if (!response.ok) {
+    const serverDownHint =
+      response.status >= 500
+        ? 'Server unavailable. Please make sure the MoneyTrack backend is running.'
+        : fallbackError
+    const detail = data?.detail || serverDownHint
+    throw new ApiError(detail, response.status, data)
+  }
+
+  const tokenResp = data as TokenResponse
+  setStoredToken(tokenResp.access_token)
+  setStoredUser(tokenResp.user)
+  return tokenResp.user
+}
+
 export async function loginUser(credentials: { email: string; password: string }): Promise<User> {
   const base = getApiBase()
   const response = await fetch(`${base}/auth/login`, {
@@ -96,23 +120,7 @@ export async function loginUser(credentials: { email: string; password: string }
     }),
   })
 
-  const text = await response.text()
-  let data: any = null
-  try {
-    data = JSON.parse(text)
-  } catch {
-    // non-json response
-  }
-
-  if (!response.ok) {
-    const detail = data?.detail || 'Invalid email or password.'
-    throw new ApiError(detail, response.status, data)
-  }
-
-  const tokenResp = data as TokenResponse
-  setStoredToken(tokenResp.access_token)
-  setStoredUser(tokenResp.user)
-  return tokenResp.user
+  return parseAuthTokenResponse(response, 'Invalid email or password.')
 }
 
 export async function registerUser(payload: {
@@ -134,23 +142,23 @@ export async function registerUser(payload: {
     }),
   })
 
-  const text = await response.text()
-  let data: any = null
-  try {
-    data = JSON.parse(text)
-  } catch {
-    // non-json response
-  }
+  return parseAuthTokenResponse(response, 'Registration failed.')
+}
 
-  if (!response.ok) {
-    const detail = data?.detail || 'Registration failed.'
-    throw new ApiError(detail, response.status, data)
-  }
+export async function dummyLoginUser(payload?: { full_name?: string }): Promise<User> {
+  const base = getApiBase()
+  const response = await fetch(`${base}/auth/dummy-login`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    },
+    body: JSON.stringify({
+      full_name: payload?.full_name?.trim() || null,
+    }),
+  })
 
-  const tokenResp = data as TokenResponse
-  setStoredToken(tokenResp.access_token)
-  setStoredUser(tokenResp.user)
-  return tokenResp.user
+  return parseAuthTokenResponse(response, 'Dummy login failed.')
 }
 
 export async function fetchCurrentUser(): Promise<User> {
@@ -196,7 +204,13 @@ export async function fetchSetupStatus(): Promise<SetupStatus> {
   })
 
   if (!response.ok) {
-    return { is_configured: true, user_count: 1, allow_registration: false }
+    return {
+      is_configured: true,
+      user_count: 1,
+      allow_registration: false,
+      allow_dummy_login: false,
+      backend_unavailable: true,
+    }
   }
 
   return (await response.json()) as SetupStatus

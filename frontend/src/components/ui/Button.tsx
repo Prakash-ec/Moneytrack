@@ -1,6 +1,8 @@
 import { Loader2 } from 'lucide-react'
+import { AnimatePresence, motion } from 'motion/react'
 import { forwardRef, type ButtonHTMLAttributes } from 'react'
 
+import { EASE_OUT } from '@/components/ui/motion'
 import { cn } from '@/utils/cn'
 
 export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'subtle' | 'outline'
@@ -11,11 +13,18 @@ export function buttonClasses(
   size: ButtonSize = 'md',
   className?: string,
 ): string {
-  // Map subtle/outline to secondary/ghost if needed
-  const effectiveVariant = variant === 'subtle' ? 'secondary' : variant === 'outline' ? 'secondary' : variant
+  const effectiveVariant =
+    variant === 'subtle' ? 'secondary' : variant === 'outline' ? 'secondary' : variant
 
   const variantClass = `button-${effectiveVariant}`
-  const sizeClass = size === 'sm' ? 'button-sm' : size === 'icon' ? 'button-icon' : size === 'lg' ? 'h-11 px-5 text-sm font-semibold' : ''
+  const sizeClass =
+    size === 'sm'
+      ? 'button-sm'
+      : size === 'icon'
+        ? 'button-icon'
+        : size === 'lg'
+          ? 'h-11 px-5 text-sm font-medium'
+          : ''
 
   return cn('button', variantClass, sizeClass, className)
 }
@@ -38,7 +47,20 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       aria-busy={loading || undefined}
       {...props}
     >
-      {loading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
+      <AnimatePresence initial={false} mode="popLayout">
+        {loading ? (
+          <motion.span
+            key="spinner"
+            initial={{ opacity: 0, scale: 0.75 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.75 }}
+            transition={{ duration: 0.14, ease: EASE_OUT }}
+            className="inline-flex shrink-0"
+          >
+            <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+          </motion.span>
+        ) : null}
+      </AnimatePresence>
       {children}
     </button>
   )

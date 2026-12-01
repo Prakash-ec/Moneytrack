@@ -1,4 +1,5 @@
 import { CheckCircle2, Info, TriangleAlert, X } from 'lucide-react'
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import {
   createContext,
   useCallback,
@@ -8,6 +9,8 @@ import {
   useState,
   type ReactNode,
 } from 'react'
+
+import { EASE_OUT } from '@/components/ui/motion'
 
 type ToastVariant = 'success' | 'error' | 'info'
 
@@ -50,6 +53,7 @@ const iconTones: Record<ToastVariant, string> = {
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<ToastItem[]>([])
   const counter = useRef(0)
+  const prefersReduced = useReducedMotion()
 
   const dismiss = useCallback((id: number) => {
     setToasts((current) => current.filter((toast) => toast.id !== id))
@@ -73,34 +77,49 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       <div
         aria-live="polite"
         aria-atomic="false"
-        className="pointer-events-none fixed inset-x-3 top-3 z-[90] flex flex-col items-center gap-2 sm:inset-x-auto sm:right-5 sm:top-5 sm:items-end"
+        className="pointer-events-none fixed inset-x-3 top-[max(0.75rem,env(safe-area-inset-top))] z-[90] flex flex-col items-center gap-2 pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] sm:inset-x-auto sm:right-5 sm:top-5 sm:items-end sm:pl-0 sm:pr-0"
       >
-        {toasts.map((toast) => {
-          const Icon = icons[toast.variant]
-          return (
-            <div
-              key={toast.id}
-              role="status"
-              className={`pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-2xl border p-4 shadow-lift animate-slide-up ${tones[toast.variant]}`}
-            >
-              <Icon className={`mt-0.5 h-5 w-5 shrink-0 ${iconTones[toast.variant]}`} aria-hidden />
-              <div className="min-w-0 flex-1">
-                <p className="text-sm font-semibold">{toast.title}</p>
-                {toast.description ? (
-                  <p className="mt-0.5 text-sm text-muted">{toast.description}</p>
-                ) : null}
-              </div>
-              <button
-                type="button"
-                onClick={() => dismiss(toast.id)}
-                className="rounded-lg p-1 text-subtle transition hover:bg-elevated hover:text-ink"
-                aria-label="Dismiss notification"
+        <AnimatePresence mode="popLayout" initial={false}>
+          {toasts.map((toast) => {
+            const Icon = icons[toast.variant]
+            return (
+              <motion.div
+                key={toast.id}
+                layout={!prefersReduced}
+                role="status"
+                initial={
+                  prefersReduced
+                    ? { opacity: 0 }
+                    : { opacity: 0, y: -8, scale: 0.96 }
+                }
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={
+                  prefersReduced
+                    ? { opacity: 0 }
+                    : { opacity: 0, scale: 0.96, y: -4 }
+                }
+                transition={{ duration: 0.2, ease: EASE_OUT }}
+                className={`pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-2xl border p-4 shadow-lift ${tones[toast.variant]}`}
               >
-                <X className="h-4 w-4" aria-hidden />
-              </button>
-            </div>
-          )
-        })}
+                <Icon className={`mt-0.5 h-5 w-5 shrink-0 ${iconTones[toast.variant]}`} aria-hidden />
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-medium">{toast.title}</p>
+                  {toast.description ? (
+                    <p className="mt-0.5 text-sm text-muted">{toast.description}</p>
+                  ) : null}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => dismiss(toast.id)}
+                  className="-m-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-subtle transition hover:bg-elevated hover:text-ink"
+                  aria-label="Dismiss notification"
+                >
+                  <X className="h-4 w-4" aria-hidden />
+                </button>
+              </motion.div>
+            )
+          })}
+        </AnimatePresence>
       </div>
     </ToastContext.Provider>
   )

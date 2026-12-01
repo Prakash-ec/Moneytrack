@@ -63,7 +63,7 @@ export function QuickChipsModal({ open, onClose, onChipsChanged }: QuickChipsMod
   const startAdd = () => {
     setEditingIndex(null)
     setIsAddingNew(true)
-    setFormLabel('☕ Coffee ₹60')
+    setFormLabel('Coffee ₹60')
     setFormAmount('60')
     setFormMerchant('Cafe')
     setFormNote('Coffee / Tea')
@@ -83,7 +83,7 @@ export function QuickChipsModal({ open, onClose, onChipsChanged }: QuickChipsMod
       return
     }
 
-    const cleanLabel = formLabel.trim() || `⚡ Quick ₹${cleanAmount}`
+    const cleanLabel = formLabel.trim() || `Quick ₹${cleanAmount}`
 
     const newChip: QuickExpenseChip = {
       id: editingIndex !== null ? chips[editingIndex].id : Date.now().toString(),
@@ -188,7 +188,7 @@ export function QuickChipsModal({ open, onClose, onChipsChanged }: QuickChipsMod
         {!isAddingNew && editingIndex === null && (
           <div className="space-y-2">
             <div className="flex items-center justify-between mb-2">
-              <span className="text-xs font-bold text-muted uppercase tracking-wider">
+              <span className="text-xs font-medium text-muted">
                 Current Shortcuts ({chips.length})
               </span>
               <Button variant="secondary" size="sm" onClick={startAdd} className="flex items-center gap-1">
@@ -205,10 +205,10 @@ export function QuickChipsModal({ open, onClose, onChipsChanged }: QuickChipsMod
                 >
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
-                      <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-surface-raised border border-border text-xs font-bold text-text">
+                      <span className="inline-flex items-center rounded-md border border-border bg-surface-raised px-2.5 py-1 text-xs font-medium text-text">
                         {chip.label}
                       </span>
-                      <span className="text-xs font-mono font-bold text-primary">
+                      <span className="font-mono text-xs font-medium text-primary">
                         ₹{chip.amount}
                       </span>
                     </div>
@@ -267,7 +267,7 @@ export function QuickChipsModal({ open, onClose, onChipsChanged }: QuickChipsMod
             className="p-4 rounded-xl bg-surface-raised border border-primary/30 space-y-3.5"
           >
             <div className="flex items-center justify-between pb-2 border-b border-border">
-              <span className="text-xs font-bold text-text uppercase tracking-wider flex items-center gap-1.5">
+              <span className="flex items-center gap-1.5 text-xs font-medium text-text">
                 <Zap className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
                 <span>{editingIndex !== null ? 'Edit Shortcut' : 'New Quick Shortcut'}</span>
               </span>
@@ -301,20 +301,20 @@ export function QuickChipsModal({ open, onClose, onChipsChanged }: QuickChipsMod
                     }
                   }}
                   placeholder="e.g. 50"
-                  className="w-full px-3 py-2 rounded-xl bg-surface border border-border text-sm font-bold text-text focus:outline-none focus:ring-1 focus:ring-primary"
+                  className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm font-medium text-text focus:border-text focus:outline-none"
                 />
               </div>
 
               <div>
                 <label className="block text-xs font-semibold text-text mb-1">
-                  Button Label & Emoji *
+                  Button label *
                 </label>
                 <input
                   type="text"
                   required
                   value={formLabel}
                   onChange={(e) => setFormLabel(e.target.value)}
-                  placeholder="e.g. ☕ Chai ₹40"
+                  placeholder="Chai ₹40"
                   className="w-full px-3 py-2 rounded-xl bg-surface border border-border text-xs font-semibold text-text focus:outline-none focus:ring-1 focus:ring-primary"
                 />
               </div>

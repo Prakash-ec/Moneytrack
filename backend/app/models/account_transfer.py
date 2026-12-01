@@ -1,7 +1,16 @@
 from datetime import date, datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import BigInteger, CheckConstraint, Date, ForeignKey, Index, Integer, String
+from sqlalchemy import (
+    BigInteger,
+    CheckConstraint,
+    Date,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    UniqueConstraint,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.time import utc_now
@@ -16,6 +25,7 @@ class AccountTransfer(Base):
     __table_args__ = (
         CheckConstraint("amount_paise > 0", name="ck_transfers_amount_positive"),
         CheckConstraint("from_account_id != to_account_id", name="ck_transfers_distinct_accounts"),
+        UniqueConstraint("user_id", "idempotency_key", name="uq_account_transfers_user_idempotency_key"),
         Index("ix_transfers_date", "transfer_date"),
     )
 
@@ -34,7 +44,7 @@ class AccountTransfer(Base):
     description: Mapped[str | None] = mapped_column(String(500), nullable=True)
     bank_reference: Mapped[str | None] = mapped_column(String(100), nullable=True)
     idempotency_key: Mapped[str | None] = mapped_column(
-        String(255), nullable=True, unique=True, index=True
+        String(255), nullable=True, index=True
     )
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utc_now)
     updated_at: Mapped[datetime] = mapped_column(

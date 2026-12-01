@@ -8,7 +8,7 @@ export interface StatCardProps {
   value: ReactNode
   hint?: ReactNode
   detail?: ReactNode
-  icon?: LucideIcon | ComponentType<{ className?: string }> | ReactNode
+  icon?: LucideIcon | ComponentType<{ className?: string; strokeWidth?: number }> | ReactNode
   tone?: 'default' | 'primary' | 'warning'
   className?: string
 }
@@ -32,8 +32,12 @@ export function StatCard({
       typeof Icon === 'function' ||
       (typeof Icon === 'object' && Icon !== null && ('render' in Icon || '$$typeof' in Icon))
     ) {
-      const LucideComp = Icon as ComponentType<{ className?: string; 'aria-hidden'?: boolean | 'true' | 'false' }>
-      return <LucideComp className="h-4 w-4" aria-hidden="true" />
+      const LucideComp = Icon as ComponentType<{
+        className?: string
+        strokeWidth?: number
+        'aria-hidden'?: boolean | 'true' | 'false'
+      }>
+      return <LucideComp className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
     }
     return null
   }

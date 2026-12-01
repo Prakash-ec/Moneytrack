@@ -18,7 +18,7 @@ export function TypeBreakdownTable({
 }) {
   return (
     <div className={cn('divide-y divide-line', className)}>
-      <div className="hidden grid-cols-[minmax(0,1.5fr)_5.5rem_6.5rem_7.5rem_8rem] items-center gap-4 px-4 py-2.5 text-[11px] font-semibold uppercase tracking-[0.1em] text-subtle md:grid">
+      <div className="hidden grid-cols-[minmax(0,1.5fr)_5.5rem_6.5rem_7.5rem_8rem] items-center gap-4 px-4 py-2.5 text-[11px] font-medium text-muted md:grid">
         <span>Expense type</span>
         <span className="text-right">Transactions</span>
         <span className="text-right">Average</span>

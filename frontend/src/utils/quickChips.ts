@@ -8,11 +8,11 @@ export interface QuickExpenseChip {
 }
 
 export const DEFAULT_QUICK_CHIPS: QuickExpenseChip[] = [
-  { id: '1', label: '☕ Chai ₹40', amount: '40', merchant: 'Tea Stall', note: 'Chai / Coffee', payment_method: 'UPI' },
-  { id: '2', label: '🍽️ Lunch ₹150', amount: '150', merchant: 'Restaurant', note: 'Lunch meal', payment_method: 'UPI' },
-  { id: '3', label: '⛽ Fuel ₹300', amount: '300', merchant: 'Fuel Station', note: 'Petrol / Fuel', payment_method: 'UPI' },
-  { id: '4', label: '🛒 Groceries ₹500', amount: '500', merchant: 'Supermarket', note: 'Groceries', payment_method: 'UPI' },
-  { id: '5', label: '⚡ Quick ₹100', amount: '100', merchant: 'Daily expense', note: 'Outflow', payment_method: 'UPI' },
+  { id: '1', label: 'Chai ₹40', amount: '40', merchant: 'Tea Stall', note: 'Chai / Coffee', payment_method: 'UPI' },
+  { id: '2', label: 'Lunch ₹150', amount: '150', merchant: 'Restaurant', note: 'Lunch meal', payment_method: 'UPI' },
+  { id: '3', label: 'Fuel ₹300', amount: '300', merchant: 'Fuel Station', note: 'Petrol / Fuel', payment_method: 'UPI' },
+  { id: '4', label: 'Groceries ₹500', amount: '500', merchant: 'Supermarket', note: 'Groceries', payment_method: 'UPI' },
+  { id: '5', label: 'Quick ₹100', amount: '100', merchant: 'Daily expense', note: 'Outflow', payment_method: 'UPI' },
 ]
 
 export const QUICK_CHIPS_STORAGE_KEY = 'moneytrack_quick_expense_chips'

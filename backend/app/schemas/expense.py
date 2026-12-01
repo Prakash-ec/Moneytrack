@@ -77,7 +77,8 @@ class ExpenseUpdate(BaseModel):
     @classmethod
     def validate_not_null(cls, value: object, info: ValidationInfo) -> object:
         if value is None:
-            raise ValueError(f"{info.field_name.replace('_', ' ').capitalize()} cannot be null")
+            field_label = (info.field_name or "value").replace("_", " ").capitalize()
+            raise ValueError(f"{field_label} cannot be null")
         return value
 
     @field_validator("payment_method", mode="before")

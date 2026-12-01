@@ -1,9 +1,12 @@
-from datetime import date
 import hashlib
+import io
 import json
+from datetime import date
+
 import pytest
-from sqlalchemy import create_engine, inspect, text
-from sqlalchemy.orm import Session, sessionmaker
+from pydantic import ValidationError
+from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 from app.core.security import hash_password
 from app.models.bank_account import BankAccount
@@ -11,6 +14,7 @@ from app.models.expense import Expense
 from app.models.expense_type import ExpenseType
 from app.models.income import Income
 from app.models.income_type import IncomeType
+from app.models.sms_source_message import SmsSourceMessage
 from app.models.user import User
 from app.models.user_preference import UserPreference
 from app.schemas.auth import UserCreate, UserLogin
@@ -19,7 +23,6 @@ from app.schemas.notification_log import NotificationPreferences
 from app.schemas.sms_ingest import SmsIngestRequest
 from app.schemas.transfer import TransferCreate, TransferUpdate
 from app.services.auth import AuthenticationError, authenticate_user, claim_legacy_records_for_user
-from app.services.bank_accounts import list_accounts
 from app.services.expenses import create_expense
 from app.services.exports import expenses_csv, restore_json
 from app.services.incomes import list_incomes
@@ -27,7 +30,6 @@ from app.services.notifications import get_preferences, update_preferences
 from app.services.sms_ingest import ingest_sms_transaction
 from app.services.transfers import create_transfer, delete_transfer, update_transfer
 from app.services.weekly_report import generate_weekly_report
-from pydantic import ValidationError
 
 
 def _make_user(db: Session, email: str, *, active: bool = True) -> User:
@@ -386,3 +388,324 @@ def test_income_list_schema_exposes_total_paise(db_session: Session):
     assert len(page1.items) == 1
     assert page1.total_paise == 30000
     assert page1.model_dump()["total_paise"] == 30000
+
+
+def test_dashboard_consolidated_endpoint_and_budget_summary(client):
+    # Create an expense type, account, expense, and monthly budget
+    et = client.post("/api/expense-types", json={"name": "Dining", "category": "Food"}).json()
+    client.post(
+        "/api/expenses",
+        json={
+            "expense_type_id": et["id"],
+            "amount_paise": 50000,
+            "expense_date": "2026-01-15",
+            "merchant": "Bistro",
+        },
+    )
+    b_res = client.post(
+        "/api/budgets",
+        json={"budget_period": "2026-01-01", "amount_paise": 200000},
+    )
+    assert b_res.status_code == 201
+    cb_res = client.post(
+        "/api/budgets/category",
+        json={"category": "Food", "budget_period": "2026-01-01", "amount_paise": 100000},
+    )
+    assert cb_res.status_code == 201
+
+    dash_res = client.get(
+        "/api/analytics/dashboard?start_date=2026-01-01&end_date=2026-01-31&granularity=daily"
+    )
+    assert dash_res.status_code == 200
+    dash = dash_res.json()
+    assert dash["summary"]["total_paise"] == 50000
+    assert dash["by_type"]["total_paise"] == 50000
+    assert len(dash["recent_expenses"]) == 1
+    assert "budget_summary" in dash
+    assert dash["cashflow"]["total_expense_paise"] == 50000
+
+
+def test_firebase_auth_adapter_readiness_and_identity_mapping(db_session: Session, client):
+    from app.core.auth_provider import (
+        AuthIdentity,
+        FirebaseAuthProviderStub,
+        LocalJwtAuthProvider,
+        resolve_user_for_identity,
+    )
+    from app.core.security import create_access_token
+    from app.models.user_identity import UserExternalIdentity
+
+    # Local JWT resolves existing user
+    token = create_access_token(subject=1)
+    local_id = LocalJwtAuthProvider().verify_token(token)
+    assert local_id is not None
+    assert resolve_user_for_identity(db_session, local_id).id == 1
+
+    # Unverified Firebase token MUST always be rejected by stub
+    assert FirebaseAuthProviderStub("proj-id").verify_token("fake.jwt.token") is None
+
+    # External identity mapping resolves internal User cleanly
+    u2 = _make_user(db_session, "firebase-ready@example.com")
+    db_session.add(
+        UserExternalIdentity(
+            user_id=u2.id,
+            provider="firebase",
+            external_uid="fb_uid_abc123",
+            email=u2.email,
+            is_verified=True,
+        )
+    )
+    db_session.commit()
+    ext_identity = AuthIdentity(
+        provider="firebase",
+        external_uid="fb_uid_abc123",
+        email=u2.email,
+        email_verified=True,
+    )
+    resolved = resolve_user_for_identity(db_session, ext_identity)
+    assert resolved is not None and resolved.id == u2.id
+
+    prov_res = client.get("/api/auth/provider")
+    assert prov_res.status_code == 200
+    prov = prov_res.json()
+    assert prov["active_provider"] == "local"
+    assert "firebase" in prov["supported_providers"]
+
+
+def test_income_types_aggregate_totals(client):
+    itype_res = client.post(
+        "/api/income-types",
+        json={"name": "Bonus Preview", "category": "Bonus", "icon": "gift", "color": "#16845B"},
+    )
+    assert itype_res.status_code == 201
+    itype_id = itype_res.json()["id"]
+
+    inc_res = client.post(
+        "/api/incomes",
+        json={
+            "income_type_id": itype_id,
+            "amount_paise": 250000,
+            "income_date": "2026-02-01",
+            "payer": "Employer",
+        },
+    )
+    assert inc_res.status_code == 201
+
+    res = client.get("/api/income-types")
+    assert res.status_code == 200
+    items = {item["name"]: item for item in res.json()["items"]}
+    assert items["Bonus Preview"]["transaction_count"] == 1
+    assert items["Bonus Preview"]["total_paise"] == 250000
+
+
+def test_transfer_reference_note_aliases_and_roundtrip(client):
+    a1 = client.post(
+        "/api/bank-accounts",
+        json={"name": "Checking A", "bank_name": "HDFC", "account_type": "SAVINGS", "opening_balance_paise": 200000},
+    )
+    a2 = client.post(
+        "/api/bank-accounts",
+        json={"name": "Savings B", "bank_name": "ICICI", "account_type": "SAVINGS", "opening_balance_paise": 50000},
+    )
+    assert a1.status_code == 201 and a2.status_code == 201
+
+    res = client.post(
+        "/api/transfers",
+        json={
+            "from_account_id": a1.json()["id"],
+            "to_account_id": a2.json()["id"],
+            "amount_paise": 45000,
+            "transfer_date": "2026-02-01",
+            "reference": "UTR-ALIAS-123",
+            "note": "Monthly savings sweep",
+        },
+    )
+    assert res.status_code == 201
+    created = res.json()
+    assert created["reference"] == "UTR-ALIAS-123"
+    assert created["bank_reference"] == "UTR-ALIAS-123"
+    assert created["note"] == "Monthly savings sweep"
+    assert created["description"] == "Monthly savings sweep"
+
+    listed = client.get("/api/transfers")
+    assert listed.status_code == 200
+    assert listed.json()["items"][0]["reference"] == "UTR-ALIAS-123"
+    assert listed.json()["items"][0]["note"] == "Monthly savings sweep"
+
+
+def test_weekly_report_comparison_dates_and_relations(db_session: Session):
+    user = _make_user(db_session, "weekly_rel@example.com")
+    acct = BankAccount(
+        user_id=user.id,
+        account_name="Primary",
+        bank_name="SBI",
+        account_type="savings",
+        account_number_mask="XX1122",
+        opening_balance_paise=100000,
+        opening_balance_date=date(2026, 2, 1),
+        current_balance_paise=100000,
+    )
+    etype = ExpenseType(
+        user_id=user.id,
+        name="GroceriesTest",
+        name_key="groceriestest",
+        category="Food",
+        icon="cart",
+        color="#16845B",
+    )
+    db_session.add_all([acct, etype])
+    db_session.flush()
+
+    prev_exp = Expense(
+        user_id=user.id,
+        expense_type_id=etype.id,
+        account_id=acct.id,
+        amount_paise=20000,
+        expense_date=date(2026, 2, 5),
+        merchant="MarketPrev",
+    )
+    curr_exp = Expense(
+        user_id=user.id,
+        expense_type_id=etype.id,
+        account_id=acct.id,
+        amount_paise=30000,
+        expense_date=date(2026, 2, 12),
+        merchant="MarketCurr",
+    )
+    db_session.add_all([prev_exp, curr_exp])
+    db_session.commit()
+
+    report = generate_weekly_report(
+        db_session,
+        start_date=date(2026, 2, 9),
+        end_date=date(2026, 2, 15),
+        user_id=user.id,
+    )
+    assert report.total_expense_paise == 30000
+    assert report.comparison.previous_expense_paise == 20000
+    assert report.largest_expenses[0].merchant == "MarketCurr"
+    assert report.account_breakdown[0].account_name == "Primary"
+
+
+def test_sms_ingest_persists_unknown_and_conflict_source_messages(db_session: Session):
+    user = _make_user(db_session, "sms_persist_v2@example.com")
+    etype = ExpenseType(
+        user_id=user.id,
+        name="Misc",
+        name_key="misc",
+        category="Other",
+        icon="tag",
+        color="#64748B",
+    )
+    db_session.add(etype)
+    db_session.commit()
+
+    unknown_res = ingest_sms_transaction(
+        db_session,
+        SmsIngestRequest(
+            amount_paise=12500,
+            direction="UNKNOWN",
+            reference="UTR-UNKNOWN-201",
+            transaction_date="2026-02-10",
+            merchant_or_payer="Mystery Merchant",
+            sender="VM-BANK",
+            body="Alert Rs 125.00 ref UTR-UNKNOWN-201",
+            idempotency_key="v2-unknown-201",
+        ),
+        user_id=user.id,
+    )
+    assert unknown_res.status == "queued"
+    pending_rows = list(
+        db_session.scalars(
+            select(SmsSourceMessage).where(
+                SmsSourceMessage.user_id == user.id,
+                SmsSourceMessage.processing_status == "PENDING_REVIEW",
+            )
+        ).all()
+    )
+    assert len(pending_rows) == 1
+
+    first = ingest_sms_transaction(
+        db_session,
+        SmsIngestRequest(
+            amount_paise=50000,
+            direction="DEBIT",
+            reference="UTR-CONF-202",
+            transaction_date="2026-02-11",
+            merchant_or_payer="Shop",
+            suggested_category="Other",
+            sender="VM-BANK",
+            body="Debited Rs 500 ref UTR-CONF-202",
+            idempotency_key="v2-conf-1",
+        ),
+        user_id=user.id,
+    )
+    assert first.status == "created"
+
+    conflict = ingest_sms_transaction(
+        db_session,
+        SmsIngestRequest(
+            amount_paise=75000,
+            direction="DEBIT",
+            reference="UTR-CONF-202",
+            transaction_date="2026-02-11",
+            merchant_or_payer="Shop",
+            suggested_category="Other",
+            sender="VM-BANK",
+            body="Debited Rs 750 ref UTR-CONF-202",
+            idempotency_key="v2-conf-2",
+        ),
+        user_id=user.id,
+    )
+    assert conflict.status == "conflict_review"
+    conflict_rows = list(
+        db_session.scalars(
+            select(SmsSourceMessage).where(
+                SmsSourceMessage.user_id == user.id,
+                SmsSourceMessage.processing_status == "CONFLICT_REVIEW",
+            )
+        ).all()
+    )
+    assert len(conflict_rows) == 1
+
+
+def test_receipt_upload_rejects_oversized_payload_streaming(client):
+    oversized = b"\xff\xd8\xff" + (b"\x00" * (10 * 1024 * 1024 + 2048))
+    files = {"file": ("huge.jpg", io.BytesIO(oversized), "image/jpeg")}
+    resp = client.post("/api/receipts/parse", files=files)
+    assert resp.status_code == 400
+    assert "10MB" in resp.json()["detail"] or "10 MB" in resp.json()["detail"]
+
+
+def test_v2_exports_backup_restore_and_bool_guard(client, db_session: Session):
+    acct_res = client.post(
+        "/api/bank-accounts",
+        json={"name": "Vault", "bank_name": "Axis", "account_type": "SAVINGS", "opening_balance_paise": 100000},
+    )
+    assert acct_res.status_code == 201
+
+    backup_res = client.get("/api/exports/backup.json")
+    assert backup_res.status_code == 200
+    payload = backup_res.json()
+    assert payload["schema_version"] == 2
+    assert isinstance(payload["checksum"], str) and len(payload["checksum"]) > 10
+    assert len(payload["bank_accounts"]) == 1
+
+    bad_payload = {
+        "schema_version": 2,
+        "expenses": [{"amount_paise": True, "expense_date": "2026-02-01"}],
+        "expense_types": [],
+    }
+    bad_restore = client.post("/api/exports/restore", json=bad_payload)
+    assert bad_restore.status_code == 400
+
+    good_restore = client.post("/api/exports/restore", json=payload)
+    assert good_restore.status_code == 200
+
+
+def test_security_alerts_accepts_status_filter_alias(client):
+    res = client.get("/api/security/alerts?status_filter=NEEDS_REVIEW")
+    assert res.status_code == 200
+    assert isinstance(res.json(), list)
+
+

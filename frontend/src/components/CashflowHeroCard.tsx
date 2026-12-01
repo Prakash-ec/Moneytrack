@@ -68,25 +68,22 @@ export function CashflowHeroCard({
       : (reportedBankBalancePaise ?? totalBankBalancePaise)
 
   return (
-    <div className="card p-5 sm:p-6 flex flex-col justify-between border border-border shadow-xs">
-      {/* Top Header: Account Balance & Reconciliation Status */}
+    <div className="card flex flex-col justify-between border border-border p-5 sm:p-6">
       <div>
-        <div className="flex items-center justify-between gap-3 mb-2">
+        <div className="mb-2 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2">
-            <span className="text-xs font-medium text-muted">
-              Total available balance
-            </span>
+            <span className="text-[13px] text-muted">Total available balance</span>
             <button
               type="button"
               onClick={toggleShowBalance}
-              className="text-muted hover:text-text transition-colors p-1"
+              className="p-1 text-muted transition-colors hover:text-text"
               title={showBalance ? 'Hide balance' : 'Show balance'}
               aria-label={showBalance ? 'Hide balance' : 'Show balance'}
             >
               {showBalance ? (
-                <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
+                <EyeOff className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
               ) : (
-                <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                <Eye className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
               )}
             </button>
           </div>
@@ -94,78 +91,81 @@ export function CashflowHeroCard({
           <div className="flex items-center gap-2">
             {linkedAccountsCount > 0 ? (
               reconciled ? (
-                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-primary bg-primary-soft px-2 py-0.5 rounded-md">
-                  <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+                <span className="inline-flex items-center gap-1 rounded-md border border-positive-border bg-positive-soft px-2 py-0.5 text-[12px] font-medium text-positive">
+                  <CheckCircle2 className="h-3 w-3" strokeWidth={1.5} aria-hidden="true" />
                   <span>Reconciled</span>
                 </span>
               ) : (
-                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-warning bg-warning-soft px-2 py-0.5 rounded-md">
-                  <Scale className="h-3 w-3" aria-hidden="true" />
-                  <span className="font-mono tabular-nums">Variance: {formatINR(discrepancyPaise)}</span>
+                <span className="inline-flex items-center gap-1 rounded-md border border-warning-border bg-warning-soft px-2 py-0.5 text-[12px] font-medium text-warning">
+                  <Scale className="h-3 w-3" strokeWidth={1.5} aria-hidden="true" />
+                  <span className="font-mono tabular-nums">
+                    Variance: {formatINR(discrepancyPaise)}
+                  </span>
                 </span>
               )
             ) : null}
           </div>
         </div>
 
-        {/* Hero Amount */}
-        <div className="flex items-baseline justify-between mb-1 gap-2 min-w-0">
-          <div className="font-display tabular-nums text-2xl sm:text-3xl lg:text-4xl font-bold tracking-tight text-text truncate">
+        <div className="mb-1 flex min-w-0 items-baseline justify-between gap-2">
+          <div className="truncate font-display text-[30px] font-medium tracking-[-0.025em] text-text tabular-nums sm:text-[34px]">
             {showBalance ? formatINR(displayBalance) : '••••••••'}
           </div>
           {linkedAccountsCount > 0 && onManageAccounts ? (
             <button
               type="button"
               onClick={onManageAccounts}
-              className="text-xs font-medium text-primary hover:underline flex items-center gap-1"
+              className="flex items-center gap-1 text-[12px] font-medium text-primary hover:underline"
             >
-              <span>{linkedAccountsCount} {linkedAccountsCount === 1 ? 'account' : 'accounts'}</span>
+              <span>
+                {linkedAccountsCount} {linkedAccountsCount === 1 ? 'account' : 'accounts'}
+              </span>
             </button>
           ) : null}
         </div>
 
         {!reconciled && reportedBankBalancePaise != null && showBalance ? (
-          <div className="text-[11px] text-muted font-medium mb-3 flex items-center gap-1.5">
+          <div className="mb-3 flex items-center gap-1.5 text-[12px] text-muted">
             <span>Verified bank balance:</span>
-            <span className="font-mono text-sky-400 font-semibold">{formatINR(reportedBankBalancePaise)}</span>
+            <span className="font-mono font-medium text-text tabular-nums">
+              {formatINR(reportedBankBalancePaise)}
+            </span>
           </div>
         ) : (
           <div className="mb-3" />
         )}
 
-        {/* Cashflow Summary Micro-Grid */}
-        <div className="flex items-center justify-between text-[11px] text-muted mb-2">
-          <span>{periodLabel} ({transactionCount} {transactionCount === 1 ? 'transaction' : 'transactions'})</span>
-          {reportedBankBalancePaise != null && (
-            <span className="font-mono tabular-nums text-[11px]">SMS: {formatINR(reportedBankBalancePaise)}</span>
-          )}
+        <div className="mb-2 flex items-center justify-between text-[12px] text-muted">
+          <span>
+            {periodLabel} ({transactionCount} {transactionCount === 1 ? 'transaction' : 'transactions'})
+          </span>
+          {reportedBankBalancePaise != null ? (
+            <span className="font-mono text-[12px] tabular-nums">
+              SMS: {formatINR(reportedBankBalancePaise)}
+            </span>
+          ) : null}
         </div>
-        <div className="grid grid-cols-3 gap-3 p-3 rounded-lg bg-surface-raised border border-border mb-5">
+
+        <div className="mb-5 grid grid-cols-3 gap-3 rounded-lg border border-border bg-surface-raised p-3">
           <div>
-            <div className="text-[11px] font-medium text-muted">
-              Inflow
-            </div>
-            <div className="font-mono tabular-nums text-xs sm:text-sm font-semibold text-primary mt-1">
+            <div className="text-[12px] text-muted">Inflow</div>
+            <div className="mt-1 font-mono text-[13px] font-medium text-positive tabular-nums sm:text-[14px]">
               {showBalance ? `+${formatINR(incomeTotalPaise)}` : '••••'}
             </div>
           </div>
 
           <div>
-            <div className="text-[11px] font-medium text-muted">
-              Outflow
-            </div>
-            <div className="font-mono tabular-nums text-xs sm:text-sm font-semibold text-danger mt-1">
+            <div className="text-[12px] text-muted">Outflow</div>
+            <div className="mt-1 font-mono text-[13px] font-medium text-danger tabular-nums sm:text-[14px]">
               {showBalance ? `-${formatINR(totalPaise)}` : '••••'}
             </div>
           </div>
 
           <div>
-            <div className="text-[11px] font-medium text-muted">
-              Net cashflow
-            </div>
+            <div className="text-[12px] text-muted">Net cashflow</div>
             <div
-              className={`font-mono tabular-nums text-xs sm:text-sm font-semibold mt-1 ${
-                isNetPositive ? 'text-primary' : 'text-danger'
+              className={`mt-1 font-mono text-[13px] font-medium tabular-nums sm:text-[14px] ${
+                isNetPositive ? 'text-positive' : 'text-danger'
               }`}
             >
               {showBalance ? formatSignedINR(netCashflowPaise) : '••••'}
@@ -174,45 +174,44 @@ export function CashflowHeroCard({
         </div>
       </div>
 
-      {/* Primary Action Button Grid (Thumb-Friendly) */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-3 border-t border-border">
+      <div className="grid grid-cols-2 gap-2 border-t border-border pt-3 sm:grid-cols-4">
         <button
           type="button"
           onClick={onAddExpense}
-          className="button button-primary button-sm flex items-center justify-center gap-1.5 w-full font-medium"
+          className="button button-primary button-sm flex w-full items-center justify-center gap-1.5 font-medium"
         >
-          <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+          <Plus className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
           <span>Expense</span>
         </button>
 
-        {onAddIncome && (
+        {onAddIncome ? (
           <button
             type="button"
             onClick={onAddIncome}
-            className="button button-secondary button-sm flex items-center justify-center gap-1.5 w-full font-medium"
+            className="button button-secondary button-sm flex w-full items-center justify-center gap-1.5 font-medium"
           >
-            <ArrowDownLeft className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+            <ArrowDownLeft className="h-3.5 w-3.5 text-positive" strokeWidth={1.5} aria-hidden="true" />
             <span>Income</span>
           </button>
-        )}
+        ) : null}
 
-        {onTransfer && (
+        {onTransfer ? (
           <button
             type="button"
             onClick={onTransfer}
-            className="button button-secondary button-sm flex items-center justify-center gap-1.5 w-full font-medium"
+            className="button button-secondary button-sm flex w-full items-center justify-center gap-1.5 font-medium"
           >
-            <ArrowLeftRight className="h-3.5 w-3.5" aria-hidden="true" />
+            <ArrowLeftRight className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
             <span>Transfer</span>
           </button>
-        )}
+        ) : null}
 
         <button
           type="button"
           onClick={onScanReceipt}
-          className="button button-secondary button-sm flex items-center justify-center gap-1.5 w-full font-medium"
+          className="button button-secondary button-sm flex w-full items-center justify-center gap-1.5 font-medium"
         >
-          <Camera className="h-3.5 w-3.5" aria-hidden="true" />
+          <Camera className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
           <span>Scan</span>
         </button>
       </div>

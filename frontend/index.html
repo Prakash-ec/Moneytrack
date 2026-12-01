@@ -3,11 +3,12 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark light" />
     <meta
       name="description"
       content="MoneyTrack is a private, local-first personal expenditure tracker for understanding where your money goes."
     />
-    <meta name="theme-color" content="#0B0F19" />
+    <meta name="theme-color" content="#141415" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -18,14 +19,15 @@
     <title>MoneyTrack</title>
     <script>
       try {
-        var stored = localStorage.getItem('moneytrack-theme') || 'system'
+        var stored = localStorage.getItem('moneytrack-theme') || 'dark'
         var prefersDark =
           window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
         var dark = stored === 'dark' || (stored === 'system' && prefersDark)
         document.documentElement.classList.toggle('dark', dark)
         document.documentElement.style.colorScheme = dark ? 'dark' : 'light'
       } catch (error) {
-        /* no-op */
+        document.documentElement.classList.add('dark')
+        document.documentElement.style.colorScheme = 'dark'
       }
     </script>
   </head>

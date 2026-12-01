@@ -3,13 +3,20 @@ import type {
   AccountTransfer,
   AnalyticsSummary,
   ArchivedFilter,
+  AuthProviderStatus,
   BankAccount,
   BankAccountCreateInput,
   BankAccountList,
   BankAccountUpdateInput,
+  BudgetCreateInput,
+  BudgetRead,
+  BudgetSummary,
   ByTypeResponse,
   CashFlowSummary,
+  CategoryBudgetCreateInput,
+  CategoryBudgetRead,
   ComparisonResponse,
+  DashboardData,
   Expense,
   ExpenseCreateInput,
   ExpensePage,
@@ -409,7 +416,7 @@ export async function testConnection(candidateUrl?: string): Promise<{
   } catch (err: unknown) {
     clearTimeout(timeoutId)
     if (err instanceof Error && err.name === 'AbortError') {
-      return { ok: false, status: 0, error: 'Connection timed out after 8s. Server is unreachable.' }
+      return { ok: false, status: 0, error: 'Connection timed out after 25s. Server is unreachable.' }
     }
     return {
       ok: false,
@@ -455,6 +462,8 @@ function patchBody(payload: unknown): RequestOptions {
 
 export const api = {
   health: () => request<HealthResponse>('/health'),
+  liveHealth: () =>
+    request<{ status: string; app: string; version: string; environment: string; check: string }>('/health/live'),
   databaseHealth: () => request<DatabaseHealthResponse>('/health/db'),
   testConnection,
 
@@ -539,7 +548,7 @@ export const api = {
       })}`,
     ),
   restoreBackup: (payload: unknown) =>
-    request<RestoreSummary>('/export/restore', jsonBody(payload)),
+    request<RestoreSummary>('/exports/restore', jsonBody(payload)),
   parseReceipt: async (
     input: Blob | { text: string },
     scanMode: 'ocr' | 'groq' | 'both' = 'both'
@@ -576,17 +585,26 @@ export const api = {
     request<BankAccount>(`/bank-accounts/${id}/reconcile`, { method: 'POST' }),
   reportBankBalance: (id: number, balancePaise: number, reportedAt?: string) =>
     request<BankAccount>(
-      `/bank-accounts/${id}/report-balance?reported_balance_paise=${balancePaise}${reportedAt ? `&reported_at=${reportedAt}` : ``}`,
+      `/bank-accounts/${id}/report-balance${toQueryString({
+        reported_balance_paise: balancePaise,
+        reported_at: reportedAt,
+      })}`,
       { method: 'POST' },
     ),
   getBankReconciliation: () =>
     request<AccountReconciliation[]>('/bank-accounts/reconciliation/summary'),
 
   // Income Types
-  listIncomeTypes: async (includeArchived = false): Promise<IncomeType[]> => {
-    const res = await request<IncomeType[] | IncomeTypeList>(
-      `/income-types?include_archived=${includeArchived}`,
-    )
+  listIncomeTypes: async (
+    includeArchived = false,
+    dateRange?: { start_date?: string; end_date?: string },
+  ): Promise<IncomeType[]> => {
+    const query = toQueryString({
+      include_archived: includeArchived,
+      start_date: dateRange?.start_date,
+      end_date: dateRange?.end_date,
+    })
+    const res = await request<IncomeType[] | IncomeTypeList>(`/income-types${query}`)
     return Array.isArray(res) ? res : res.items
   },
   getIncomeType: (id: number) => request<IncomeType>(`/income-types/${id}`),
@@ -608,8 +626,8 @@ export const api = {
     search?: string
     q?: string
   }) => {
-    const qParams = { ...params, q: params?.q ?? params?.search }
-    return request<IncomePage>(`/incomes${toQueryString(qParams)}`)
+    const { search, q, ...rest } = params ?? {}
+    return request<IncomePage>(`/incomes${toQueryString({ ...rest, q: q ?? search })}`)
   },
   getIncome: (id: number) => request<Income>(`/incomes/${id}`),
   createIncome: (input: IncomeCreateInput, idempotencyKey?: string) =>
@@ -622,12 +640,31 @@ export const api = {
   // Transfers
   listTransfers: (params?: { account_id?: number; start_date?: string; end_date?: string; limit?: number }) =>
     request<TransferList>(`/transfers${toQueryString(params ?? {})}`),
-  createTransfer: (input: TransferCreateInput) =>
-    request<AccountTransfer>('/transfers', jsonBody(input)),
+  createTransfer: (input: TransferCreateInput, idempotencyKey?: string) =>
+    request<AccountTransfer>('/transfers', { ...jsonBody(input), idempotencyKey }),
 
   // Cashflow & Intelligence
   getCashFlowSummary: (params?: { start_date?: string; end_date?: string }) =>
     request<CashFlowSummary>(`/cashflow/summary${toQueryString(params ?? {})}`),
+  getDashboard: (params?: { start_date?: string; end_date?: string; granularity?: Granularity }) =>
+    request<DashboardData>(`/analytics/dashboard${toQueryString(params ?? {})}`),
+
+  // Budgets
+  getBudgetSummary: (month?: string) =>
+    request<BudgetSummary>(`/budgets/summary${toQueryString({ month })}`),
+  upsertMonthlyBudget: (payload: BudgetCreateInput) =>
+    request<BudgetRead>('/budgets', jsonBody(payload)),
+  deleteMonthlyBudget: (month?: string) =>
+    request<void>(`/budgets${toQueryString({ month })}`, { method: 'DELETE' }),
+  upsertCategoryBudget: (payload: CategoryBudgetCreateInput) =>
+    request<CategoryBudgetRead>('/budgets/category', jsonBody(payload)),
+  deleteCategoryBudget: (category: string, month?: string) =>
+    request<void>(`/budgets/category/${encodeURIComponent(category)}${toQueryString({ month })}`, {
+      method: 'DELETE',
+    }),
+
+  // Auth Provider Readiness
+  getAuthProviderStatus: () => request<AuthProviderStatus>('/auth/provider'),
 
   // Payment Security & Fraud Protection
   getSecuritySummary: () => request<SecuritySummary>('/security/summary'),
@@ -693,7 +730,7 @@ function filenameFromDisposition(disposition: string | null, fallback: string): 
 }
 
 export async function downloadExport(kind: 'csv' | 'json'): Promise<void> {
-  const path = kind === 'csv' ? '/export/expenses.csv' : '/export/backup.json'
+  const path = kind === 'csv' ? '/export/expenses.csv' : '/exports/backup.json'
   let response: Response
   try {
     const token =

@@ -7,15 +7,15 @@ package com.moneytrack.app.sms
 object SmsEligibility {
 
     private val OTP_KEYWORDS = listOf(
-        "otp", "one time password", "verification code", "verify", "verifying",
-        "authenticate", "login code", "your otp is"
+        "otp", "one time password", "one-time password", "verification code",
+        "verify otp", "verifying otp", "security code", "login code", "your otp is"
     )
     private val HARD_PROMO_KEYWORDS = listOf(
         "promo", "promotion", "lucky", "winner",
         "click here", "unsubscribe", "advertisement", "scratch",
     )
     private val SOFT_PROMO_KEYWORDS = listOf(
-        "offer", "discount", "cashback offer", "won", "market", "reward",
+        "offer", "discount", "cashback offer", "won", "reward",
     )
     private val BANK_CONFIRMATION_HINTS = listOf(
         "debited", "credited", "withdrawn", "deposited", "spent on", "paid via", "avail bal", "available bal", "a/c", "acct"

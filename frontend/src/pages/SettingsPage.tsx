@@ -3,6 +3,7 @@ import {
   Bell,
   Check,
   CheckCircle2,
+  ChevronDown,
   Database,
   Download,
   ExternalLink,
@@ -30,6 +31,7 @@ import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { Input } from '@/components/ui/FormControls'
+import { ExpandableContent } from '@/components/ui/motion'
 import { useApiQuery } from '@/hooks/useApiQuery'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { useOnlineStatus } from '@/hooks/useOnlineStatus'
@@ -47,8 +49,11 @@ export function SettingsPage() {
   const { theme, setTheme } = useTheme()
   const { showToast } = useToast()
   const { invalidate } = useDataRefresh()
-  const { user, logout } = useAuth()
+  const { user, logout, authProvider } = useAuth()
   const online = useOnlineStatus()
+  const authProviderQuery = useApiQuery(['auth-provider'], () => api.getAuthProviderStatus(), {
+    enabled: online,
+  })
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [exporting, setExporting] = useState<'csv' | 'json' | null>(null)
   const [restoreTarget, setRestoreTarget] = useState<{
@@ -94,6 +99,14 @@ export function SettingsPage() {
   const [requestingPermission, setRequestingPermission] = useState(false)
   const [clearQueueConfirmOpen, setClearQueueConfirmOpen] = useState(false)
   const [clearingQueue, setClearingQueue] = useState(false)
+  const [openSections, setOpenSections] = useState<Record<string, boolean>>({
+    alerts: true,
+    connection: true,
+    data: true,
+    sms: true,
+  })
+  const toggleSection = (key: string) =>
+    setOpenSections((prev) => ({ ...prev, [key]: !prev[key] }))
 
   // Database status
   const [dbStatus, setDbStatus] = useState<{
@@ -101,9 +114,9 @@ export function SettingsPage() {
     connected: boolean
     status: string
   }>({
-    provider: 'sqlite',
-    connected: true,
-    status: 'connected',
+    provider: 'unknown',
+    connected: false,
+    status: 'checking',
   })
 
   useEffect(() => {
@@ -372,7 +385,7 @@ export function SettingsPage() {
     }
   }
 
-  const healthQuery = useApiQuery(['health'], () => api.health(), { enabled: online })
+  const healthQuery = useApiQuery(['health-live'], () => api.liveHealth(), { enabled: online })
 
   const handleExport = async (kind: 'csv' | 'json') => {
     setExporting(kind)
@@ -456,11 +469,11 @@ export function SettingsPage() {
         </div>
       </section>
 
-      {/* Account & Profile */}
+      {/* Account & Sign-in Provider */}
       <section className="settings-section">
         <div className="settings-heading">
-          <h2>Account</h2>
-          <p>Authenticated user and session control.</p>
+          <h2>Account & Sign-in</h2>
+          <p>Active identity and future authentication provider readiness.</p>
         </div>
         <div className="card overflow-hidden">
           <div className="setting-row">
@@ -488,34 +501,157 @@ export function SettingsPage() {
               </Button>
             </div>
           </div>
+          <div className="setting-row">
+            <div className="setting-info">
+              <span className="setting-icon">
+                <CheckCircle2 size={18} />
+              </span>
+              <div className="setting-text">
+                <h3>Authentication provider</h3>
+                <p>
+                  {authProviderQuery.data
+                    ? `Active: ${
+                        authProviderQuery.data.active_provider === 'firebase'
+                          ? 'Firebase Auth'
+                          : 'Email & password (JWT)'
+                      } · Firebase config: ${
+                        authProviderQuery.data.firebase_ready ? 'configured' : 'not configured'
+                      } · Linked: ${authProviderQuery.data.linked_providers.join(', ')}`
+                    : authProviderQuery.error
+                      ? `Could not verify server provider config · Client mode: ${
+                          authProvider === 'firebase' ? 'Firebase Auth' : 'Email & password (JWT)'
+                        }`
+                      : 'Checking server authentication configuration…'}
+                </p>
+              </div>
+            </div>
+            <Badge
+              tone={
+                authProviderQuery.error
+                  ? 'warning'
+                  : authProviderQuery.data?.firebase_ready
+                    ? 'positive'
+                    : 'neutral'
+              }
+            >
+              {authProviderQuery.error
+                ? 'Unverified'
+                : authProviderQuery.data?.active_provider === 'firebase'
+                  ? 'Firebase active'
+                  : authProviderQuery.data?.firebase_ready
+                    ? 'JWT + Firebase ready'
+                    : authProviderQuery.data
+                      ? 'JWT active'
+                      : 'Checking'}
+            </Badge>
+          </div>
         </div>
       </section>
 
-      {/* Categories & Taxonomies */}
+      {/* Alerts, Security & Tools */}
       <section className="settings-section">
-        <div className="settings-heading">
-          <h2>Categories & Taxonomies</h2>
-          <p>Organize expense and income taxonomies, colors, and icons.</p>
-        </div>
-        <div className="card p-4 sm:p-5 flex items-center justify-between">
+        <button
+          type="button"
+          onClick={() => toggleSection('alerts')}
+          aria-expanded={openSections.alerts}
+          className="settings-heading flex w-full items-start justify-between gap-2 text-left"
+        >
           <div>
-            <strong className="text-sm font-semibold text-text block">Manage Expense Categories</strong>
-            <p className="text-xs text-muted mt-0.5">Customize categories, archive unused types, and configure icons.</p>
+            <h2>Alerts, Security & Tools</h2>
+            <p>Notification rules, detected SMS payments, security alerts, and categories.</p>
           </div>
-          <Link to="/expense-types" className="button button-secondary button-sm shrink-0 flex items-center gap-1.5">
-            <Tags className="h-4 w-4 text-muted" aria-hidden="true" />
-            <span>Manage types</span>
-          </Link>
-        </div>
+          <ChevronDown
+            className={cn(
+              'mt-1 h-4 w-4 shrink-0 text-muted transition-transform duration-200',
+              openSections.alerts && 'rotate-180',
+            )}
+            aria-hidden="true"
+          />
+        </button>
+        <ExpandableContent open={openSections.alerts}>
+          <div className="card divide-y divide-[var(--border)] overflow-hidden">
+          <div className="setting-row">
+            <div className="setting-info">
+              <span className="setting-icon">
+                <Bell size={18} />
+              </span>
+              <div className="setting-text">
+                <h3>Notifications & alerts</h3>
+                <p>Configure quiet hours, daily limits, and weekly summary notifications.</p>
+              </div>
+            </div>
+            <Link to="/notifications" className="button button-secondary button-sm shrink-0">
+              Open alerts
+            </Link>
+          </div>
+          <div className="setting-row">
+            <div className="setting-info">
+              <span className="setting-icon">
+                <AlertCircle size={18} />
+              </span>
+              <div className="setting-text">
+                <h3>Payment security & fraud alerts</h3>
+                <p>Inspect unusual debit warnings, disputed charges, and bank helplines.</p>
+              </div>
+            </div>
+            <Link to="/security" className="button button-secondary button-sm shrink-0">
+              Security centre
+            </Link>
+          </div>
+          <div className="setting-row">
+            <div className="setting-info">
+              <span className="setting-icon">
+                <Smartphone size={18} />
+              </span>
+              <div className="setting-text">
+                <h3>Detected SMS review</h3>
+                <p>Approve or dismiss payments read from Android bank alert messages.</p>
+              </div>
+            </div>
+            <Link to="/sms-review" className="button button-secondary button-sm shrink-0">
+              Review queue
+            </Link>
+          </div>
+          <div className="setting-row">
+            <div className="setting-info">
+              <span className="setting-icon">
+                <Tags size={18} />
+              </span>
+              <div className="setting-text">
+                <h3>Expense & income categories</h3>
+                <p>Customize category labels, archive unused types, and organize icons.</p>
+              </div>
+            </div>
+            <Link to="/expense-types" className="button button-secondary button-sm shrink-0">
+              Manage categories
+            </Link>
+          </div>
+          </div>
+        </ExpandableContent>
       </section>
 
       {/* Section 2: Connection */}
       <section className="settings-section">
-        <div className="settings-heading">
-          <h2>Connection</h2>
-          <p>Your local MoneyTrack service and status.</p>
-        </div>
-        <div className="card overflow-hidden">
+        <button
+          type="button"
+          onClick={() => toggleSection('connection')}
+          aria-expanded={openSections.connection}
+          className="settings-heading flex w-full items-start justify-between gap-2 text-left"
+        >
+          <div>
+            <h2>Connection</h2>
+            <p>Your local MoneyTrack service and status.</p>
+          </div>
+          <ChevronDown
+            className={cn(
+              'mt-1 h-4 w-4 shrink-0 text-muted transition-transform duration-200',
+              openSections.connection && 'rotate-180',
+            )}
+            aria-hidden="true"
+          />
+        </button>
+        <ExpandableContent open={openSections.connection}>
+          <div className="card overflow-hidden">
           <div className="setting-row">
             <div className="setting-info">
               <span className="setting-icon">
@@ -616,36 +752,64 @@ export function SettingsPage() {
               <div className="setting-text">
                 <h3>Database & storage</h3>
                 <p>
-                  {dbStatus.provider === 'neon'
-                    ? 'Connected to Neon PostgreSQL (Serverless Cloud)'
-                    : dbStatus.provider === 'postgresql'
-                    ? 'Connected to PostgreSQL Cloud Database'
-                    : dbStatus.connected
-                    ? 'All changes saved locally on this device in SQLite'
-                    : 'Backend database is offline'}
+                  {dbStatus.status === 'checking'
+                    ? 'Checking database connection…'
+                    : dbStatus.provider === 'neon'
+                      ? 'Connected to Neon PostgreSQL (Serverless Cloud)'
+                      : dbStatus.provider === 'postgresql'
+                        ? 'Connected to PostgreSQL Cloud Database'
+                        : dbStatus.connected
+                          ? 'All changes saved locally on this device in SQLite'
+                          : 'Backend database is offline'}
                 </p>
               </div>
             </div>
-            <Badge tone={dbStatus.connected ? 'positive' : 'danger'}>
-              {dbStatus.provider === 'neon'
-                ? 'Neon PG'
-                : dbStatus.provider === 'postgresql'
-                ? 'PostgreSQL'
-                : dbStatus.connected
-                ? 'Local SQLite'
-                : 'Offline'}
+            <Badge
+              tone={
+                dbStatus.status === 'checking'
+                  ? 'neutral'
+                  : dbStatus.connected
+                    ? 'positive'
+                    : 'danger'
+              }
+            >
+              {dbStatus.status === 'checking'
+                ? 'Checking'
+                : dbStatus.provider === 'neon'
+                  ? 'Neon PG'
+                  : dbStatus.provider === 'postgresql'
+                    ? 'PostgreSQL'
+                    : dbStatus.connected
+                      ? 'Local SQLite'
+                      : 'Offline'}
             </Badge>
           </div>
-        </div>
+          </div>
+        </ExpandableContent>
       </section>
 
       {/* Section 3: Data management */}
       <section className="settings-section">
-        <div className="settings-heading">
-          <h2>Data management</h2>
-          <p>Export a copy or restore your MoneyTrack data.</p>
-        </div>
-        <div className="card overflow-hidden">
+        <button
+          type="button"
+          onClick={() => toggleSection('data')}
+          aria-expanded={openSections.data}
+          className="settings-heading flex w-full items-start justify-between gap-2 text-left"
+        >
+          <div>
+            <h2>Data management</h2>
+            <p>Export a copy or restore your MoneyTrack data.</p>
+          </div>
+          <ChevronDown
+            className={cn(
+              'mt-1 h-4 w-4 shrink-0 text-muted transition-transform duration-200',
+              openSections.data && 'rotate-180',
+            )}
+            aria-hidden="true"
+          />
+        </button>
+        <ExpandableContent open={openSections.data}>
+          <div className="card overflow-hidden">
           <div className="setting-row">
             <div className="setting-info">
               <span className="setting-icon">
@@ -720,16 +884,32 @@ export function SettingsPage() {
               </Button>
             </div>
           </div>
-        </div>
+          </div>
+        </ExpandableContent>
       </section>
 
       {/* Section 4: SMS transactions */}
       <section className="settings-section">
-        <div className="settings-heading">
-          <h2>SMS transactions</h2>
-          <p>Available in the MoneyTrack Android app.</p>
-        </div>
-        <div className="card overflow-hidden">
+        <button
+          type="button"
+          onClick={() => toggleSection('sms')}
+          aria-expanded={openSections.sms}
+          className="settings-heading flex w-full items-start justify-between gap-2 text-left"
+        >
+          <div>
+            <h2>SMS transactions</h2>
+            <p>Available in the MoneyTrack Android app.</p>
+          </div>
+          <ChevronDown
+            className={cn(
+              'mt-1 h-4 w-4 shrink-0 text-muted transition-transform duration-200',
+              openSections.sms && 'rotate-180',
+            )}
+            aria-hidden="true"
+          />
+        </button>
+        <ExpandableContent open={openSections.sms}>
+          <div className="card overflow-hidden">
           <div className="setting-row">
             <div className="setting-info">
               <span className="setting-icon">
@@ -794,7 +974,7 @@ export function SettingsPage() {
               (typeof window !== 'undefined' &&
                 'Notification' in window &&
                 Notification.permission === 'granted') ? (
-                <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-400 bg-emerald-500/10 px-2.5 py-1 rounded-full border border-emerald-500/20">
+                <span className="inline-flex items-center gap-1 rounded-md border border-positive-border bg-positive-soft px-2 py-0.5 text-xs font-medium text-positive">
                   <CheckCircle2 className="h-3.5 w-3.5" />
                   <span>Granted</span>
                 </span>
@@ -850,7 +1030,8 @@ export function SettingsPage() {
               </Button>
             </div>
           </div>
-        </div>
+          </div>
+        </ExpandableContent>
       </section>
 
       {/* Footer info */}

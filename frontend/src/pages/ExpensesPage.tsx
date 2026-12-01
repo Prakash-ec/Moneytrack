@@ -18,6 +18,7 @@ import { PeriodPicker } from '@/components/PeriodPicker'
 import { TransactionRow } from '@/components/TransactionRow'
 import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
+import { ExpandableContent, StaggerGroup, StaggerItem } from '@/components/ui/motion'
 import { EmptyState, ErrorState, Skeleton } from '@/components/ui/States'
 import { useExpenseDialog } from '@/components/ExpenseDialogProvider'
 import { useApiQuery } from '@/hooks/useApiQuery'
@@ -32,6 +33,7 @@ import { cn } from '@/utils/cn'
 import { formatINR, parseRupeesToPaise } from '@/utils/currency'
 import { formatDate } from '@/utils/dates'
 import { PAYMENT_METHOD_OPTIONS } from '@/utils/typeOptions'
+import { notifyConfirmedLedgerMutation } from '@/utils/walletEvents'
 
 const SORT_OPTIONS: Array<{ value: SortOrder; label: string }> = [
   { value: 'date_desc', label: 'Newest first' },
@@ -44,7 +46,7 @@ const SORT_OPTIONS: Array<{ value: SortOrder; label: string }> = [
 const VALID_SORTS = new Set(SORT_OPTIONS.map((option) => option.value))
 
 function selectClass() {
-  return 'h-9 max-w-full rounded-lg border border-border bg-surface px-2.5 text-xs text-text outline-none transition-colors focus:border-primary focus:ring-2 focus:ring-primary/20'
+  return 'min-h-[44px] sm:min-h-0 sm:h-9 max-w-full rounded-lg border border-border bg-surface px-2.5 text-base sm:text-xs text-text outline-none transition-colors focus:border-primary focus:ring-2 focus:ring-primary/20'
 }
 
 export function ExpensesPage({ embedded = false }: { embedded?: boolean } = {}) {
@@ -220,6 +222,7 @@ export function ExpensesPage({ embedded = false }: { embedded?: boolean } = {}) 
     setDeleting(true)
     try {
       await api.deleteExpense(deleteTarget.id)
+      notifyConfirmedLedgerMutation('delete')
       showToast({
         title: 'Expense deleted',
         description: `${formatINR(deleteTarget.amount_paise)} was removed from your ledger.`,
@@ -270,10 +273,6 @@ export function ExpensesPage({ embedded = false }: { embedded?: boolean } = {}) 
                 <Camera className="h-4 w-4" aria-hidden="true" />
                 <span className="hidden sm:inline">Scan</span>
               </Button>
-              <Button variant="primary" onClick={() => openCreate()}>
-                <Plus className="h-4 w-4" aria-hidden="true" />
-                Add expense
-              </Button>
             </>
           }
         />
@@ -281,7 +280,7 @@ export function ExpensesPage({ embedded = false }: { embedded?: boolean } = {}) 
 
       <div className="rounded-xl border border-border bg-surface p-3 sm:p-4">
         <div className="flex flex-wrap items-center gap-2">
-          <label className="flex h-9 min-w-[180px] flex-1 items-center gap-2 rounded-lg border border-border bg-surface px-3 focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/20">
+          <label className="flex h-10 min-w-[140px] flex-1 items-center gap-2 rounded-lg border border-border bg-surface px-3 focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/20 sm:h-9 sm:min-w-[180px]">
             <Search className="h-3.5 w-3.5 shrink-0 text-muted" aria-hidden="true" />
             <input
               type="search"
@@ -342,7 +341,7 @@ export function ExpensesPage({ embedded = false }: { embedded?: boolean } = {}) 
           ) : null}
         </div>
 
-        {showFilters ? (
+        <ExpandableContent open={showFilters}>
           <div className="mt-3 grid gap-2 border-t border-border pt-3 sm:grid-cols-2 lg:grid-cols-4">
             <label className="space-y-1">
               <span className="block text-[10px] font-medium text-muted">Expense type</span>
@@ -418,7 +417,7 @@ export function ExpensesPage({ embedded = false }: { embedded?: boolean } = {}) 
               </select>
             </label>
           </div>
-        ) : null}
+        </ExpandableContent>
 
         {amountError ? <p className="mt-2 text-[11px] font-medium text-danger">{amountError}</p> : null}
       </div>
@@ -456,9 +455,9 @@ export function ExpensesPage({ embedded = false }: { embedded?: boolean } = {}) 
             />
           </div>
         ) : groupedExpenses.length > 0 ? (
-          <div>
+          <StaggerGroup key={`${sort}-${page}-${period.range.start}-${q}`} staggerSeconds={0.03}>
             {groupedExpenses.map((group) => (
-              <div key={group.date} className="border-b border-border last:border-b-0">
+              <StaggerItem key={group.date} className="border-b border-border last:border-b-0">
                 <div className="flex items-center justify-between gap-3 border-b border-border bg-surface-raised px-4 py-2 sm:px-5">
                   <span className="flex min-w-0 items-center gap-2 text-[11px] font-semibold text-text">
                     <CalendarDays className="h-3.5 w-3.5 shrink-0 text-muted" aria-hidden="true" />
@@ -477,9 +476,9 @@ export function ExpensesPage({ embedded = false }: { embedded?: boolean } = {}) 
                     onDelete={(item) => setDeleteTarget(item)}
                   />
                 ))}
-              </div>
+              </StaggerItem>
             ))}
-          </div>
+          </StaggerGroup>
         ) : (
           <div className="p-5">
             <EmptyState

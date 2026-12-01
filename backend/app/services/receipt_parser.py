@@ -1,8 +1,8 @@
 import logging
 import re
 from abc import ABC, abstractmethod
+from collections.abc import Sequence
 from datetime import date
-from typing import Sequence
 
 from app.core.time import today_ist
 from app.models.expense_type import ExpenseType
@@ -109,7 +109,7 @@ class BaseReceiptParser(ABC):
         existing_types: Sequence[ExpenseType],
         scan_mode: str = "both",
     ) -> ReceiptParseResponse:
-        from app.services.ocr import get_ocr_provider, OCRUnavailableError
+        from app.services.ocr import OCRUnavailableError, get_ocr_provider
 
         ocr = get_ocr_provider()
         if ocr.is_available():
@@ -375,7 +375,7 @@ class RuleBasedReceiptParser(BaseReceiptParser):
         # Check if subtotal + tax validates one of the candidate totals
         if subtotal_paise and tax_paise:
             expected = subtotal_paise + tax_paise
-            for amt, w in total_candidates:
+            for amt, _w in total_candidates:
                 if abs(amt - expected) <= 200:  # within ₹2 rounding
                     return amt, subtotal_paise, tax_paise, 0.98, warnings
 
@@ -574,7 +574,7 @@ def _merge_results(
     if not isinstance(ai_amount, int) or isinstance(ai_amount, bool) or ai_amount <= 0:
         ai_amount = None
 
-    if ai_amount is not None:
+    if ai is not None and ai_amount is not None:
         if rule_result.amount_paise is not None:
             # Safeguard: distrust an AI total that is an order of magnitude
             # larger than the OCR keyword-total (hallucination guard).

@@ -29,26 +29,21 @@ import { SmsPlugin, type PendingTransaction, type SmsSettings } from '@/services
 import type { ExpenseType } from '@/types/api'
 import { parseRupeesToPaise } from '@/utils/currency'
 import { formatDate } from '@/utils/dates'
+import {
+  isCreditItem,
+  isDirectionAmbiguous,
+  resolveEffectiveDirection,
+  type SmsDirectionChoice,
+} from '@/utils/smsDirection'
 
-function isCreditItem(item: { direction?: string | null; classification?: string | null; reason?: string; note?: string; category?: string }): boolean {
-  if (item.direction === 'CREDIT' || item.classification === 'BANK_CREDIT') return true
-  if (item.direction === 'DEBIT') return false
-  const noteLower = (item.note ?? '').toLowerCase()
-  if (noteLower.includes('credit card')) return false
-  return (
-    item.reason?.toLowerCase().includes('credited') === true ||
-    noteLower.includes('credited') ||
-    item.category?.toLowerCase() === 'salary' ||
-    item.category?.toLowerCase() === 'income'
-  )
-}
+export { isCreditItem, isDirectionAmbiguous, resolveEffectiveDirection, type SmsDirectionChoice }
 
 function CardSkeleton() {
   return (
     <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5">
-      <div className="h-4 w-24 animate-pulse rounded-lg bg-[var(--surface-muted)]" aria-hidden />
-      <div className="mt-4 h-8 w-40 animate-pulse rounded-lg bg-[var(--surface-muted)]" aria-hidden />
-      <div className="mt-3 h-3 w-32 animate-pulse rounded-lg bg-[var(--surface-muted)]" aria-hidden />
+      <div className="h-4 w-24 rounded-lg bg-[var(--surface-muted)]" aria-hidden />
+      <div className="mt-4 h-8 w-40 rounded-lg bg-[var(--surface-muted)]" aria-hidden />
+      <div className="mt-3 h-3 w-32 rounded-lg bg-[var(--surface-muted)]" aria-hidden />
     </div>
   )
 }
@@ -69,7 +64,9 @@ export function SmsReviewPage() {
     date: string
     note: string
     category: string
+    direction: SmsDirectionChoice | ''
   } | null>(null)
+  const [directionOverrides, setDirectionOverrides] = useState<Record<string, SmsDirectionChoice>>({})
   const [rejectConfirm, setRejectConfirm] = useState<{ id: string } | null>(null)
   const [expenseTypes, setExpenseTypes] = useState<ExpenseType[]>([])
   const [importModalOpen, setImportModalOpen] = useState(false)
@@ -130,49 +127,60 @@ export function SmsReviewPage() {
 
   const handleConfirm = useCallback(
     async (id: string) => {
+      const targetItem = items.find((i) => i.id === id)
+      const effectiveDir = targetItem
+        ? resolveEffectiveDirection(targetItem, directionOverrides[id])
+        : 'DEBIT'
+      if (targetItem && effectiveDir === 'UNKNOWN') {
+        showToast({
+          title: 'Select Income or Expense',
+          description: 'Please choose whether this ambiguous SMS is Income or Expense before confirming.',
+          variant: 'error',
+        })
+        return
+      }
       setLoading(true)
       try {
         if (isNative) {
-          await SmsPlugin.confirmTransaction({ id })
+          const explicitOverride =
+            directionOverrides[id] ?? (targetItem && isDirectionAmbiguous(targetItem) && effectiveDir !== 'UNKNOWN' ? effectiveDir : undefined)
+          await SmsPlugin.confirmTransaction({ id, direction: explicitOverride })
           await SmsPlugin.syncNow()
           await load()
         } else {
-          const item = items.find((i) => i.id === id)
-          if (item && item.amount) {
-            const paise = parseRupeesToPaise(item.amount)
+          if (targetItem && !targetItem.id.startsWith('sim-') && targetItem.amount) {
+            const paise = parseRupeesToPaise(targetItem.amount)
             if (!paise || paise <= 0) {
               throw new Error('Enter a valid positive amount before confirming.')
             }
-            const isCredit = isCreditItem(item)
             const explicitDirection =
-              item.direction === 'CREDIT' || item.direction === 'DEBIT'
-                ? item.direction
-                : isCredit
-                  ? 'CREDIT'
-                  : item.classification === 'AMBIGUOUS_REVIEW' || item.direction === 'UNKNOWN'
-                    ? 'UNKNOWN'
-                    : 'DEBIT'
+              effectiveDir === 'CREDIT' || effectiveDir === 'DEBIT' ? effectiveDir : 'UNKNOWN'
 
             await api.ingestSms(
               {
                 amount_paise: paise,
                 direction: explicitDirection,
-                reference: item.reference,
-                transaction_date: item.date,
-                merchant_or_payer: item.merchant,
-                suggested_category: item.category,
-                account_suffix: item.accountSuffix,
-                bank_name: item.bankName,
-                available_balance_paise: item.availableBalancePaise,
-                note: item.note,
+                reference: targetItem.reference,
+                transaction_date: targetItem.date,
+                merchant_or_payer: targetItem.merchant,
+                suggested_category: targetItem.category,
+                account_suffix: targetItem.accountSuffix,
+                bank_name: targetItem.bankName,
+                available_balance_paise: targetItem.availableBalancePaise,
+                note: targetItem.note,
               },
-              item.id,
+              targetItem.id,
             )
           }
         }
-        const targetItem = items.find((i) => i.id === id)
-        const isCredit = targetItem ? isCreditItem(targetItem) : false
+        const isCredit = effectiveDir === 'CREDIT'
         setItems((current) => current.filter((item) => item.id !== id))
+        setDirectionOverrides((prev) => {
+          if (!(id in prev)) return prev
+          const next = { ...prev }
+          delete next[id]
+          return next
+        })
         showToast({
           title: isCredit ? 'Income confirmed' : 'Transaction confirmed',
           description: isCredit
@@ -190,7 +198,7 @@ export function SmsReviewPage() {
         setLoading(false)
       }
     },
-    [isNative, items, load, showToast],
+    [directionOverrides, isNative, items, load, showToast],
   )
 
   const handleRejectConfirm = (id: string) => setRejectConfirm({ id })
@@ -250,34 +258,81 @@ export function SmsReviewPage() {
     }
   }, [settings, load, showToast])
 
-  const startEdit = useCallback((item: PendingTransaction) => {
-    setEditing(item)
-    setEditFields({
-      amount: item.amount ?? '',
-      merchant: item.merchant,
-      date: item.date,
-      note: item.note,
-      category: item.category,
-    })
-  }, [])
+  const startEdit = useCallback(
+    (item: PendingTransaction) => {
+      const resolved = resolveEffectiveDirection(item, directionOverrides[item.id])
+      setEditing(item)
+      setEditFields({
+        amount: item.amount ?? '',
+        merchant: item.merchant,
+        date: item.date,
+        note: item.note,
+        category: item.category,
+        direction: resolved === 'UNKNOWN' ? '' : resolved,
+      })
+    },
+    [directionOverrides],
+  )
 
   const saveEdit = useCallback(async () => {
     if (!editing || !editFields) return
+    if (isDirectionAmbiguous(editing) && !editFields.direction) {
+      showToast({
+        title: 'Select Income or Expense',
+        description: 'Choose whether this transaction is an Expense or Income before saving.',
+        variant: 'error',
+      })
+      return
+    }
     setLoading(true)
     try {
-      await SmsPlugin.updateTransaction({
-        id: editing.id,
-        amount: editFields.amount || null,
-        merchant: editFields.merchant || null,
-        date: editFields.date || null,
-        note: editFields.note || null,
-        type: editFields.category || null,
+      const explicitDir = editFields.direction || undefined
+      if (isNative) {
+        await SmsPlugin.updateTransaction({
+          id: editing.id,
+          amount: editFields.amount || null,
+          merchant: editFields.merchant || null,
+          date: editFields.date || null,
+          note: editFields.note || null,
+          type: editFields.category || null,
+          direction: explicitDir ?? null,
+        })
+        await SmsPlugin.confirmTransaction({ id: editing.id, direction: explicitDir })
+        await load()
+      } else if (!editing.id.startsWith('sim-')) {
+        const paise = parseRupeesToPaise(editFields.amount)
+        if (!paise || paise <= 0) {
+          throw new Error('Enter a valid positive amount before confirming.')
+        }
+        const fallbackDir = resolveEffectiveDirection(editing, editFields.direction || null)
+        await api.ingestSms(
+          {
+            amount_paise: paise,
+            direction: fallbackDir,
+            reference: editing.reference,
+            transaction_date: editFields.date || editing.date,
+            merchant_or_payer: editFields.merchant || editing.merchant,
+            suggested_category: editFields.category || editing.category,
+            account_suffix: editing.accountSuffix,
+            bank_name: editing.bankName,
+            available_balance_paise: editing.availableBalancePaise,
+            note: editFields.note || editing.note,
+          },
+          editing.id,
+        )
+      }
+      const savedId = editing.id
+      setItems((current) => current.filter((item) => item.id !== savedId))
+      setDirectionOverrides((prev) => {
+        if (!(savedId in prev)) return prev
+        const next = { ...prev }
+        delete next[savedId]
+        return next
       })
-      await SmsPlugin.confirmTransaction({ id: editing.id })
-      setItems((current) => current.filter((item) => item.id !== editing.id))
       setEditing(null)
       setEditFields(null)
       showToast({ title: 'Updated & confirmed', description: 'Transaction saved to your records.' })
+      window.dispatchEvent(new CustomEvent('moneytrack:sms-changed'))
     } catch (error) {
       showToast({
         title: 'Could not update',
@@ -287,7 +342,7 @@ export function SmsReviewPage() {
     } finally {
       setLoading(false)
     }
-  }, [editing, editFields, showToast])
+  }, [editing, editFields, isNative, load, showToast])
 
   const statusBadge = (status: string) => {
     switch (status) {
@@ -324,34 +379,6 @@ export function SmsReviewPage() {
       setLoading(false)
     }
   }, [load, showToast])
-
-  const handleSimulateSms = useCallback(() => {
-    const demoId = `sim-${Date.now()}`
-    const demoItem: PendingTransaction = {
-      id: demoId,
-      status: 'PENDING_REVIEW',
-      reason: 'New transaction · Review required',
-      createdAtMs: Date.now(),
-      amount: '750.00',
-      merchant: 'Zomato Payment Hyd',
-      reference: 'UPI/3829481029',
-      date: new Date().toISOString().slice(0, 10),
-      category: 'Food',
-      note: 'Auto-detected from HDFC Bank SMS',
-      sender: 'VM-HDFCBK',
-      error: '',
-      retryCount: 0,
-      notified: true,
-    }
-    setItems((prev) => [demoItem, ...prev.filter((p) => p.id !== demoId)])
-    showToast({
-      title: 'New Transaction Needs Review',
-      description:
-        'A transaction of ₹750.00 at Zomato Payment Hyd needs your review. Confirm its details and choose a category before adding it to your expenses.',
-      variant: 'info',
-    })
-    window.dispatchEvent(new CustomEvent('moneytrack:sms-changed'))
-  }, [showToast])
 
   const pendingCount = items.filter(
     (i) => i.status === 'PENDING_REVIEW' || i.status === 'READY_TO_SYNC',
@@ -445,26 +472,50 @@ export function SmsReviewPage() {
 
   const handleBulkAuthorise = useCallback(async () => {
     if (items.length === 0) return
+    const pendingItems = items.filter(
+      (i) => i.status === 'PENDING_REVIEW' || i.status === 'READY_TO_SYNC',
+    )
+    const confirmable = pendingItems.filter(
+      (i) => resolveEffectiveDirection(i, directionOverrides[i.id]) !== 'UNKNOWN',
+    )
+    const skippedAmbiguousCount = pendingItems.length - confirmable.length
+
+    if (confirmable.length === 0) {
+      showToast({
+        title: 'Direction required',
+        description: 'Choose Expense or Income on each ambiguous SMS before bulk confirming.',
+        variant: 'info',
+      })
+      return
+    }
+
     setLoading(true)
     try {
+      const confirmedIds = new Set<string>()
       if (isNative) {
-        for (const item of items) {
-          if (item.status === 'PENDING_REVIEW' || item.status === 'READY_TO_SYNC') {
-            await SmsPlugin.confirmTransaction({ id: item.id })
-          }
+        for (const item of confirmable) {
+          const override = directionOverrides[item.id]
+          await SmsPlugin.confirmTransaction({ id: item.id, direction: override })
+          confirmedIds.add(item.id)
         }
         await SmsPlugin.syncNow()
         await load()
       } else {
-        for (const item of items) {
+        for (const item of confirmable) {
+          if (item.id.startsWith('sim-')) {
+            confirmedIds.add(item.id)
+            continue
+          }
           if (item.amount) {
-            const paise = Math.round(parseFloat(item.amount) * 100)
-            const isCredit = isCreditItem(item)
+            const paise = parseRupeesToPaise(item.amount)
+            if (!paise || paise <= 0) continue
+            const dir = resolveEffectiveDirection(item, directionOverrides[item.id])
+            if (dir === 'UNKNOWN') continue
 
             await api.ingestSms(
               {
                 amount_paise: paise,
-                direction: isCredit ? 'CREDIT' : 'DEBIT',
+                direction: dir,
                 reference: item.reference,
                 transaction_date: item.date,
                 merchant_or_payer: item.merchant,
@@ -476,13 +527,22 @@ export function SmsReviewPage() {
               },
               item.id,
             )
+            confirmedIds.add(item.id)
           }
         }
+        setItems((current) => current.filter((item) => !confirmedIds.has(item.id)))
       }
-      setItems([])
+      setDirectionOverrides((prev) => {
+        const next = { ...prev }
+        for (const id of confirmedIds) delete next[id]
+        return next
+      })
       showToast({
-        title: 'All transactions confirmed',
-        description: `Confirmed and recorded ${pendingCount} transactions.`,
+        title: skippedAmbiguousCount > 0 ? 'Clear items confirmed' : 'All transactions confirmed',
+        description:
+          skippedAmbiguousCount > 0
+            ? `Confirmed ${confirmedIds.size} transactions; skipped ${skippedAmbiguousCount} ambiguous SMS awaiting Income/Expense choice.`
+            : `Confirmed and recorded ${confirmedIds.size} transactions.`,
       })
       window.dispatchEvent(new CustomEvent('moneytrack:sms-changed'))
     } catch (error) {
@@ -494,7 +554,7 @@ export function SmsReviewPage() {
     } finally {
       setLoading(false)
     }
-  }, [isNative, items, pendingCount, load, showToast])
+  }, [directionOverrides, isNative, items, load, showToast])
 
   return (
     <div className="page space-y-5">
@@ -524,12 +584,7 @@ export function SmsReviewPage() {
               <History className="h-4 w-4" aria-hidden />
               <span>Import SMS history</span>
             </Button>
-            {!isNative ? (
-              <Button variant="secondary" size="sm" onClick={handleSimulateSms}>
-                <MessageSquare className="h-4 w-4" aria-hidden />
-                <span>Simulate review SMS</span>
-              </Button>
-            ) : (
+            {isNative ? (
               <>
                 <Button
                   variant="secondary"
@@ -548,7 +603,7 @@ export function SmsReviewPage() {
                   Sync now
                 </Button>
               </>
-            )}
+            ) : null}
           </div>
         }
       />
@@ -579,22 +634,24 @@ export function SmsReviewPage() {
         </section>
       )}
 
-      <Card className="p-4 sm:p-5">
-        <CardHeader
-          title="SMS automation"
-          description="Automatically detect and save transactions from incoming SMS messages."
-          action={
-            <Button
-              size="sm"
-              variant={settings?.smsAutomationEnabled ? 'primary' : 'secondary'}
-              loading={settingsLoading}
-              onClick={handleToggleAutomation}
-            >
-              {settings?.smsAutomationEnabled ? 'Enabled' : 'Enable'}
-            </Button>
-          }
-        />
-      </Card>
+      {isNative ? (
+        <Card className="p-4 sm:p-5">
+          <CardHeader
+            title="SMS automation"
+            description="Automatically detect and save transactions from incoming SMS messages."
+            action={
+              <Button
+                size="sm"
+                variant={settings?.smsAutomationEnabled ? 'primary' : 'secondary'}
+                loading={settingsLoading}
+                onClick={handleToggleAutomation}
+              >
+                {settings?.smsAutomationEnabled ? 'Enabled' : 'Enable'}
+              </Button>
+            }
+          />
+        </Card>
+      ) : null}
 
       {loading && items.length === 0 ? (
         <div className="space-y-3">
@@ -608,117 +665,169 @@ export function SmsReviewPage() {
             title="No SMS transactions to review"
             description="Detected SMS transactions appear here. Enable SMS automation and make sure you've granted SMS permission on your device."
             action={
-              <Button variant="secondary" size="sm" onClick={handleRequestPermissions}>
-                <Phone className="h-4 w-4" aria-hidden />
-                Request SMS permission
-              </Button>
+              isNative ? (
+                <Button variant="secondary" size="sm" onClick={handleRequestPermissions}>
+                  <Phone className="h-4 w-4" aria-hidden />
+                  Request SMS permission
+                </Button>
+              ) : undefined
             }
           />
         </Card>
       ) : (
         <div className="space-y-3">
-          {items.map((item) => (
-            <Card key={item.id} className="p-4 sm:p-5">
-              <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
-                <div className="min-w-0 flex-1">
-                  {item.status === 'PENDING_REVIEW' && (
-                    <div className="mb-2.5 inline-flex items-center gap-1.5 rounded-lg bg-amber-500/10 px-2.5 py-1 text-xs font-semibold text-amber-500 dark:text-amber-400 border border-amber-500/20">
-                      <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden />
-                      <span>
-                        {isCreditItem(item)
-                          ? 'New transaction · Review and confirm to add to income'
-                          : 'New transaction · Review and confirm to add to expenses'}
+          {items.map((item) => {
+            const ambiguous = isDirectionAmbiguous(item)
+            const effectiveDirection = resolveEffectiveDirection(item, directionOverrides[item.id])
+            const needsDirection = effectiveDirection === 'UNKNOWN'
+            const isCredit = effectiveDirection === 'CREDIT'
+            return (
+              <Card key={item.id} className="p-4 sm:p-5">
+                <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
+                  <div className="min-w-0 flex-1">
+                    {item.status === 'PENDING_REVIEW' && (
+                      <div className="mb-2.5 inline-flex items-center gap-1.5 rounded-lg border border-warning-border bg-warning-soft px-2.5 py-1 text-xs font-medium text-warning">
+                        <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                        <span>
+                          {needsDirection
+                            ? 'Direction unclear · Choose Expense or Income before confirming'
+                            : isCredit
+                              ? 'New transaction · Review and confirm to add to income'
+                              : 'New transaction · Review and confirm to add to expenses'}
+                        </span>
+                      </div>
+                    )}
+                    <div className="flex items-start justify-between gap-2 mb-1">
+                      <p className="text-sm font-semibold text-[var(--text)] truncate">
+                        {item.merchant || 'Unknown merchant'}
+                      </p>
+                      <span
+                        className={`shrink-0 tabular-nums text-base font-medium ${
+                          isCredit
+                            ? 'text-emerald-600 dark:text-emerald-400'
+                            : 'text-[var(--text)]'
+                        }`}
+                      >
+                        {item.amount ? `${isCredit ? '+' : ''}₹${item.amount}` : '—'}
                       </span>
                     </div>
-                  )}
-                  <div className="flex items-start justify-between gap-2 mb-1">
-                    <p className="text-sm font-semibold text-[var(--text)] truncate">
-                      {item.merchant || 'Unknown merchant'}
-                    </p>
-                    <span
-                      className={`shrink-0 tabular text-base font-bold ${
-                        isCreditItem(item)
-                          ? 'text-emerald-600 dark:text-emerald-400'
-                          : 'text-[var(--text)]'
-                      }`}
-                    >
-                      {item.amount ? `${isCreditItem(item) ? '+' : ''}₹${item.amount}` : '—'}
-                    </span>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--muted)] mb-2">
-                    <span>{item.date ? formatDate(item.date) : '—'}</span>
-                    <span>·</span>
-                    <span>{item.bankName || item.sender || '—'}</span>
-                    {item.accountSuffix && (
-                      <>
-                        <span>·</span>
-                        <span>A/c ••{item.accountSuffix}</span>
-                      </>
-                    )}
-                    {item.availableBalance && (
-                      <>
-                        <span>·</span>
-                        <span className="font-semibold text-emerald-600 dark:text-emerald-400">Bal: ₹{item.availableBalance}</span>
-                      </>
-                    )}
-                    {item.reference && (
-                      <>
-                        <span>·</span>
-                        <span className="truncate max-w-xs">{item.reference}</span>
-                      </>
-                    )}
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Badge tone={isCreditItem(item) ? 'positive' : 'neutral'}>
-                      {isCreditItem(item) ? 'Income' : 'Expense'}
-                    </Badge>
-                    {item.classification && (
-                      <Badge tone="neutral" className="uppercase text-[10px]">
-                        {item.classification.replace(/_/g, ' ')}
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--muted)] mb-2">
+                      <span>{item.date ? formatDate(item.date) : '—'}</span>
+                      <span>·</span>
+                      <span>{item.bankName || item.sender || '—'}</span>
+                      {item.accountSuffix && (
+                        <>
+                          <span>·</span>
+                          <span>A/c ••{item.accountSuffix}</span>
+                        </>
+                      )}
+                      {item.availableBalance && (
+                        <>
+                          <span>·</span>
+                          <span className="font-medium text-positive">Bal: ₹{item.availableBalance}</span>
+                        </>
+                      )}
+                      {item.reference && (
+                        <>
+                          <span>·</span>
+                          <span className="truncate max-w-xs">{item.reference}</span>
+                        </>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {needsDirection ? (
+                        <Badge tone="warning">Needs direction</Badge>
+                      ) : (
+                        <Badge tone={isCredit ? 'positive' : 'neutral'}>
+                          {isCredit ? 'Income' : 'Expense'}
+                        </Badge>
+                      )}
+                      {item.classification && (
+                        <Badge tone="neutral" className="text-xs">
+                          {item.classification.replace(/_/g, ' ')}
+                        </Badge>
+                      )}
+                      <Badge tone="neutral">
+                        {item.category || 'Uncategorized'}
                       </Badge>
+                      {statusBadge(item.status)}
+                      {item.error && <AlertCircle className="h-4 w-4 text-danger" aria-hidden />}
+                    </div>
+                    {ambiguous && item.status !== 'SYNCED' && (
+                      <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                        <span className="text-xs text-[var(--muted)]">Classify as:</span>
+                        <button
+                          type="button"
+                          aria-pressed={effectiveDirection === 'DEBIT'}
+                          onClick={() =>
+                            setDirectionOverrides((prev) => ({ ...prev, [item.id]: 'DEBIT' }))
+                          }
+                          className={`rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors ${
+                            effectiveDirection === 'DEBIT'
+                              ? 'border-primary bg-primary-soft text-primary'
+                              : 'border-[var(--border)] bg-[var(--surface-raised)] text-[var(--text)] hover:bg-[var(--surface-muted)]'
+                          }`}
+                        >
+                          Expense (Debit)
+                        </button>
+                        <button
+                          type="button"
+                          aria-pressed={effectiveDirection === 'CREDIT'}
+                          onClick={() =>
+                            setDirectionOverrides((prev) => ({ ...prev, [item.id]: 'CREDIT' }))
+                          }
+                          className={`rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors ${
+                            effectiveDirection === 'CREDIT'
+                              ? 'border-positive-border bg-positive-soft text-positive'
+                              : 'border-[var(--border)] bg-[var(--surface-raised)] text-[var(--text)] hover:bg-[var(--surface-muted)]'
+                          }`}
+                        >
+                          Income (Credit)
+                        </button>
+                      </div>
                     )}
-                    <Badge tone="neutral">
-                      {item.category || 'Uncategorized'}
-                    </Badge>
-                    {statusBadge(item.status)}
-                    {item.error && <AlertCircle className="h-4 w-4 text-danger" aria-hidden />}
+                    {item.error && (
+                      <p className="mt-1 text-[11px] text-danger">{item.error}</p>
+                    )}
                   </div>
-                  {item.error && (
-                    <p className="mt-1 text-[11px] text-danger">{item.error}</p>
-                  )}
-                </div>
                   <div className="flex flex-wrap gap-2 sm:items-end">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => startEdit(item)}
-                    disabled={loading || item.status === 'SYNCED'}
-                  >
-                    <Edit3 className="h-4 w-4" aria-hidden />
-                    Edit
-                  </Button>
-                  <Button
-                    variant="primary"
-                    size="sm"
-                    onClick={() => handleConfirm(item.id)}
-                    disabled={loading || item.status === 'SYNCED'}
-                  >
-                    <CheckCircle2 className="h-4 w-4" aria-hidden />
-                    {isCreditItem(item) ? 'Confirm income' : 'Confirm transaction'}
-                  </Button>
-                  <Button
-                    variant="danger"
-                    size="sm"
-                    onClick={() => handleRejectConfirm(item.id)}
-                    disabled={loading}
-                  >
-                    <Trash2 className="h-4 w-4" aria-hidden />
-                    Dismiss
-                  </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => startEdit(item)}
+                      disabled={loading || item.status === 'SYNCED'}
+                    >
+                      <Edit3 className="h-4 w-4" aria-hidden />
+                      Edit
+                    </Button>
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      onClick={() => handleConfirm(item.id)}
+                      disabled={loading || item.status === 'SYNCED' || needsDirection}
+                      title={
+                        needsDirection
+                          ? 'Choose Expense or Income before confirming'
+                          : undefined
+                      }
+                    >
+                      <CheckCircle2 className="h-4 w-4" aria-hidden />
+                      {isCredit ? 'Confirm income' : 'Confirm transaction'}
+                    </Button>
+                    <Button
+                      variant="danger"
+                      size="sm"
+                      onClick={() => handleRejectConfirm(item.id)}
+                      disabled={loading}
+                    >
+                      <Trash2 className="h-4 w-4" aria-hidden />
+                      Dismiss
+                    </Button>
+                  </div>
                 </div>
-              </div>
-            </Card>
-          ))}
+              </Card>
+            )
+          })}
         </div>
       )}
 
@@ -733,6 +842,21 @@ export function SmsReviewPage() {
           size="sm"
         >
           <div className="space-y-4">
+            <Field label="Direction">
+              <Select
+                value={editFields.direction}
+                onChange={(e) =>
+                  setEditFields({
+                    ...editFields,
+                    direction: (e.target.value as SmsDirectionChoice | '') || '',
+                  })
+                }
+              >
+                <option value="">Select Income or Expense…</option>
+                <option value="DEBIT">Expense (Debit)</option>
+                <option value="CREDIT">Income (Credit)</option>
+              </Select>
+            </Field>
             <Field label="Amount (₹)">
               <Input
                 value={editFields.amount}
@@ -814,7 +938,7 @@ export function SmsReviewPage() {
               MoneyTrack securely scans your device SMS inbox for past bank debits, recharges, and UPI transactions.
             </p>
             <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] p-3 text-xs text-[var(--muted)] space-y-1.5">
-              <p className="font-semibold text-[var(--text)]">🔒 Privacy guarantee</p>
+              <p className="font-medium text-text">Privacy guarantee</p>
               <p>• SMS processing runs 100% locally on your device.</p>
               <p>• Personal chats and OTPs are ignored and never saved.</p>
               <p>• Transactions are queued for review and only recorded when you confirm them.</p>

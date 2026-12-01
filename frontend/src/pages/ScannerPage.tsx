@@ -10,7 +10,7 @@ import {
   Upload,
   X,
 } from 'lucide-react'
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 
 import { PageHeader } from '@/components/PageHeader'
@@ -57,6 +57,24 @@ export function ScannerPage() {
     setCameraLoading(false)
     setCameraError(null)
   }, [])
+
+  const previewUrlRef = useRef<string | null>(null)
+  useEffect(() => {
+    const prev = previewUrlRef.current
+    if (prev && prev !== previewUrl && prev.startsWith('blob:')) {
+      URL.revokeObjectURL(prev)
+    }
+    previewUrlRef.current = previewUrl
+  }, [previewUrl])
+
+  useEffect(() => {
+    return () => {
+      if (previewUrlRef.current && previewUrlRef.current.startsWith('blob:')) {
+        URL.revokeObjectURL(previewUrlRef.current)
+      }
+      stopCamera()
+    }
+  }, [stopCamera])
 
   const startCamera = useCallback(async (nextFacing?: 'environment' | 'user') => {
     const facing = nextFacing ?? facingMode
@@ -163,14 +181,18 @@ export function ScannerPage() {
       ctx.drawImage(video, 0, 0, canvas.width, canvas.height)
 
       canvas.toBlob((blob) => {
-        if (!blob) throw new Error('Failed to capture frame')
+        if (!blob) {
+          setError('Failed to capture photo frame. Please try again.')
+          setCapturing(false)
+          return
+        }
         stopCamera()
         setImageBlob(blob)
         setPreviewUrl(URL.createObjectURL(blob))
+        setCapturing(false)
       }, 'image/jpeg', 0.92)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to capture photo')
-    } finally {
       setCapturing(false)
     }
   }
@@ -301,7 +323,7 @@ export function ScannerPage() {
               className={cn('max-h-[360px] w-full object-contain mx-auto', scanning && 'opacity-40 blur-[1px]')}
             />
             {scanning ? (
-              <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/40 backdrop-blur-sm text-white">
+              <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/70 text-white">
                 <ScanLine className="h-8 w-8 animate-spin text-[var(--primary)]" aria-hidden />
                 <span className="text-sm font-medium">{scanStep || 'Reading receipt…'}</span>
               </div>
@@ -352,7 +374,7 @@ export function ScannerPage() {
               ? 'Capture a clear photo of your printed bill or digital screen.'
               : mode === 'text'
                 ? 'Copy the text from a digital receipt to extract details.'
-                : 'Choose a JPG, PNG, or PDF up to 10 MB.'}
+                : 'Choose a JPG, PNG, or WebP image up to 10 MB.'}
           </p>
 
           {mode === 'camera' ? (
@@ -415,7 +437,7 @@ export function ScannerPage() {
                     }
                     className="px-2.5 py-1 text-xs rounded-lg border border-[var(--border)] bg-[var(--surface-raised)] hover:bg-[var(--primary-soft)] hover:text-primary transition-colors text-text"
                   >
-                    ☕ Cafe Bill (₹300)
+                    Cafe bill (₹300)
                   </button>
                   <button
                     type="button"
@@ -426,7 +448,7 @@ export function ScannerPage() {
                     }
                     className="px-2.5 py-1 text-xs rounded-lg border border-[var(--border)] bg-[var(--surface-raised)] hover:bg-[var(--primary-soft)] hover:text-primary transition-colors text-text"
                   >
-                    🛒 Grocery Invoice (₹840)
+                    Grocery invoice (₹840)
                   </button>
                   <button
                     type="button"
@@ -437,7 +459,7 @@ export function ScannerPage() {
                     }
                     className="px-2.5 py-1 text-xs rounded-lg border border-[var(--border)] bg-[var(--surface-raised)] hover:bg-[var(--primary-soft)] hover:text-primary transition-colors text-text"
                   >
-                    ⛽ Fuel Slip (₹500)
+                    Fuel slip (₹500)
                   </button>
                 </div>
               </div>
@@ -447,7 +469,7 @@ export function ScannerPage() {
               <input
                 ref={fileInputRef}
                 type="file"
-                accept="image/jpeg,image/png,image/webp,image/heic,application/pdf"
+                accept="image/jpeg,image/png,image/webp"
                 className="hidden"
                 onChange={handleFileChange}
               />
@@ -462,7 +484,7 @@ export function ScannerPage() {
 
       <div className="privacy-note">
         <Check size={16} />
-        <span>Receipts are processed locally and aren’t uploaded to the cloud.</span>
+        <span>Receipts are sent only to MoneyTrack&rsquo;s receipt parser for extraction and aren&rsquo;t permanently stored.</span>
       </div>
     </div>
   )

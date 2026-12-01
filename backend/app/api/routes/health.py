@@ -1,3 +1,5 @@
+from typing import Literal
+
 from fastapi import APIRouter, Depends
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
@@ -10,10 +12,17 @@ from app.schemas.health import DatabaseHealthRead, HealthRead
 router = APIRouter(tags=["Health"])
 
 
-def _check_db_status(db: Session) -> tuple[str, str, bool, str | None]:
+def _check_db_status(
+    db: Session,
+) -> tuple[
+    Literal["connected", "unavailable"],
+    Literal["ready", "degraded", "unavailable"],
+    bool,
+    str | None,
+]:
     """Execute non-destructive connectivity and schema checks without exposing credentials."""
-    database = "connected"
-    schema_status = "ready"
+    database: Literal["connected", "unavailable"] = "connected"
+    schema_status: Literal["ready", "degraded", "unavailable"] = "ready"
     is_connected = False
     current_rev = None
     try:
@@ -80,7 +89,11 @@ def database_health(db: Session = Depends(get_db)) -> DatabaseHealthRead:
     Never exposes connection string or credentials.
     """
     _, schema_status, is_connected, _ = _check_db_status(db)
-    status_label = "connected" if is_connected and schema_status == "ready" else ("degraded" if is_connected else "unavailable")
+    status_label: Literal["connected", "unavailable", "degraded"] = (
+        "connected"
+        if is_connected and schema_status == "ready"
+        else ("degraded" if is_connected else "unavailable")
+    )
     return DatabaseHealthRead(
         status=status_label,
         provider=settings.database_provider,

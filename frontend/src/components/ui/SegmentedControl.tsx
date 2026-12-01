@@ -1,5 +1,7 @@
-import type { ReactNode } from 'react'
+import { motion, useReducedMotion } from 'motion/react'
+import { useId, type ReactNode } from 'react'
 
+import { SPRING_INDICATOR } from '@/components/ui/motion'
 import { cn } from '@/utils/cn'
 
 interface SegmentOption<T extends string> {
@@ -22,6 +24,9 @@ export function SegmentedControl<T extends string>({
   size?: 'sm' | 'md'
   className?: string
 }) {
+  const pillId = useId()
+  const prefersReduced = useReducedMotion()
+
   return (
     <div
       className={cn(
@@ -40,14 +45,20 @@ export function SegmentedControl<T extends string>({
             onClick={() => onChange(option.value)}
             aria-pressed={selected}
             className={cn(
-              'flex-1 rounded-xl font-semibold transition sm:flex-none',
+              'relative flex-1 rounded-lg font-medium transition-colors sm:flex-none',
               size === 'sm' ? 'px-3 py-1.5 text-xs' : 'px-3.5 py-2 text-sm',
-              selected
-                ? 'bg-surface text-ink shadow-soft'
-                : 'text-muted hover:text-ink',
+              selected ? 'text-ink' : 'text-muted hover:text-ink',
             )}
           >
-            {option.label}
+            {selected ? (
+              <motion.span
+                layoutId={prefersReduced ? undefined : `segment-pill-${pillId}`}
+                transition={SPRING_INDICATOR}
+                className="absolute inset-0 rounded-lg bg-surface shadow-soft"
+                aria-hidden="true"
+              />
+            ) : null}
+            <span className="relative z-10">{option.label}</span>
           </button>
         )
       })}

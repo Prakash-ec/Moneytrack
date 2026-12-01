@@ -132,6 +132,9 @@ object SmsNotificationHelper {
     @Synchronized
     fun showReviewNotification(context: Context?, record: TransactionRecord): Int {
         val store = getStore(context)
+        if (!store.getSettings().notificationsEnabled) {
+            return resolveNotificationId(record.notificationId, record.id, emptySet())
+        }
         val usedIds = store.loadQueue()
             .filter { it.id != record.id }
             .mapNotNull { it.notificationId }
@@ -273,7 +276,7 @@ object SmsNotificationHelper {
             actionText: String?,
             deepLink: String
         ) {
-            android.util.Log.i("MoneyTrackNotif", "Posting notification: tag=$tag id=$id channel=$channelId title=$title")
+            android.util.Log.i("MoneyTrackNotif", "Posting notification: tag=$tag id=$id channel=$channelId")
             val intent = Intent(Intent.ACTION_VIEW).apply {
                 data = android.net.Uri.parse(deepLink)
                 setPackage(context.packageName)
@@ -305,6 +308,7 @@ object SmsNotificationHelper {
                 .setContentIntent(pendingIntent)
                 .setAutoCancel(true)
                 .setPriority(priority)
+                .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
                 .setDefaults(Notification.DEFAULT_ALL)
                 .setOnlyAlertOnce(false)
 

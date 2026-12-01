@@ -472,7 +472,11 @@ def restore_json(
                 acc_stmt = acc_stmt.where(BankAccount.user_id == user_id)
             existing_accounts = list(db.scalars(acc_stmt).all())
             existing_acc_by_sig = {
-                (a.bank_name.lower().strip(), a.account_number_mask.strip()): a
+                (
+                    (a.bank_name or "").lower().strip(),
+                    (a.account_name or a.bank_name or "").lower().strip(),
+                    (a.account_number_mask or "").strip(),
+                ): a
                 for a in existing_accounts
             }
 
@@ -481,16 +485,19 @@ def restore_json(
                     continue
                 aid = acc_data.get("id")
                 b_name = (acc_data.get("bank_name") or "").strip()
+                acc_name = (acc_data.get("account_name") or b_name).strip()
                 mask = (acc_data.get("account_number_mask") or "").strip()
-                if not b_name or not mask:
+                if not b_name and not acc_name:
                     continue
+                if not b_name:
+                    b_name = acc_name
 
-                acc_sig = (b_name.lower(), mask)
+                acc_sig = (b_name.lower(), acc_name.lower(), mask)
                 if acc_sig in existing_acc_by_sig:
                     if aid:
                         account_id_map[aid] = existing_acc_by_sig[acc_sig].id
                 else:
-                    op_date = date.today()
+                    op_date = today_ist()
                     if acc_data.get("opening_balance_date"):
                         try:
                             op_date = date.fromisoformat(acc_data["opening_balance_date"])
@@ -500,7 +507,7 @@ def restore_json(
                     new_acc = BankAccount(
                         user_id=user_id,
                         bank_name=b_name,
-                        account_name=(acc_data.get("account_name") or b_name).strip(),
+                        account_name=acc_name,
                         account_type=acc_data.get("account_type", "savings"),
                         account_number_mask=mask,
                         currency=acc_data.get("currency", "INR"),
@@ -543,7 +550,7 @@ def restore_json(
                 name = (item.get("name") or "").strip()
                 if not name:
                     continue
-                itkey = name.lower().replace(" ", "_")
+                itkey = name_key(name)
                 if itkey in existing_it_by_key:
                     if itid:
                         income_type_id_map[itid] = existing_it_by_key[itkey].id
@@ -587,7 +594,7 @@ def restore_json(
             if not isinstance(exp, dict):
                 raise ConflictError(f"Expense #{idx + 1} is not a valid JSON object.")
             amt = exp.get("amount_paise")
-            if not isinstance(amt, int) or amt <= 0:
+            if not isinstance(amt, int) or isinstance(amt, bool) or amt <= 0:
                 raise ConflictError(f"Expense #{idx + 1} has non-positive amount {amt} paise.")
 
             raw_d = exp.get("expense_date")
@@ -632,7 +639,6 @@ def restore_json(
                 merchant=merchant,
             )
             db.add(new_expense)
-            existing_exp_signatures.add(exp_sig)
             restored_expenses_count += 1
 
         # ------------------------------------------------------------- #
@@ -657,7 +663,7 @@ def restore_json(
                 if not isinstance(inc_data, dict):
                     continue
                 amt = inc_data.get("amount_paise")
-                if not isinstance(amt, int) or amt <= 0:
+                if not isinstance(amt, int) or isinstance(amt, bool) or amt <= 0:
                     continue
 
                 try:
@@ -670,8 +676,10 @@ def restore_json(
                 if bitid in income_type_id_map:
                     target_it_id = income_type_id_map[bitid]
                 else:
-                    # Fallback to first available income type
+                    # Fallback to first mapped or existing income type
                     target_it_id = next(iter(income_type_id_map.values()), None)
+                    if not target_it_id and existing_it_by_key:
+                        target_it_id = next(iter(existing_it_by_key.values())).id
 
                 if not target_it_id:
                     continue
@@ -699,7 +707,6 @@ def restore_json(
                     source=inc_data.get("source", "restore"),
                 )
                 db.add(new_inc)
-                existing_inc_signatures.add(inc_sig)
                 restored_incomes_count += 1
 
         # ------------------------------------------------------------- #
@@ -726,7 +733,7 @@ def restore_json(
                 b_from = tr_data.get("from_account_id")
                 b_to = tr_data.get("to_account_id")
                 amt = tr_data.get("amount_paise")
-                if not isinstance(amt, int) or amt <= 0:
+                if not isinstance(amt, int) or isinstance(amt, bool) or amt <= 0:
                     continue
                 if b_from not in account_id_map or b_to not in account_id_map:
                     continue
@@ -755,7 +762,6 @@ def restore_json(
                     bank_reference=tr_ref,
                 )
                 db.add(new_transfer)
-                existing_transfer_sigs.add(tr_sig)
                 restored_transfers_count += 1
 
         # ------------------------------------------------------------- #
@@ -766,7 +772,7 @@ def restore_json(
                 if not isinstance(b_data, dict):
                     continue
                 amt = b_data.get("amount_paise")
-                if not isinstance(amt, int) or amt < 0:
+                if not isinstance(amt, int) or isinstance(amt, bool) or amt < 0:
                     continue
                 try:
                     period = date.fromisoformat(str(b_data.get("budget_period")))
@@ -790,7 +796,7 @@ def restore_json(
                 if not isinstance(cb_data, dict):
                     continue
                 amt = cb_data.get("amount_paise")
-                if not isinstance(amt, int) or amt < 0:
+                if not isinstance(amt, int) or isinstance(amt, bool) or amt < 0:
                     continue
                 cat = (cb_data.get("category") or "").strip()
                 if not cat:
@@ -819,14 +825,13 @@ def restore_json(
                     )
                     restored_category_budgets_count += 1
 
-        db.commit()
+        db.flush()
 
-        # Recalculate balances for all affected accounts
-        for acc_id in account_id_map.values():
-            try:
-                recalculate_account_balance(db, acc_id)
-            except Exception:
-                pass
+        # Recalculate balances atomically inside the same transaction before commit
+        for acc_id in sorted(set(account_id_map.values())):
+            recalculate_account_balance(db, acc_id, commit=False)
+
+        db.commit()
 
     except Exception:
         db.rollback()

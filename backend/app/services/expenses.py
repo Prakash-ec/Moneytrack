@@ -1,3 +1,4 @@
+import logging
 import math
 from datetime import date
 from typing import Literal
@@ -12,6 +13,8 @@ from app.models.expense_type import ExpenseType
 from app.models.idempotency_key import ExpenseIdempotencyKey
 from app.schemas.expense import ExpenseCreate, ExpensePage, ExpenseRead, ExpenseUpdate
 from app.services.errors import ConflictError, NotFoundError
+
+logger = logging.getLogger(__name__)
 
 SortOrder = Literal[
     "date_desc",
@@ -163,7 +166,7 @@ def create_expense(
         bank_acc = db.get(BankAccount, effective_account_id)
         if not bank_acc:
             raise NotFoundError("Bank account not found.")
-        if user_id is not None and bank_acc.user_id is not None and bank_acc.user_id != user_id:
+        if user_id is not None and bank_acc.user_id != user_id:
             raise NotFoundError("Bank account not found.")
 
     model = Expense(
@@ -190,6 +193,11 @@ def create_expense(
                     expense_id=model.id,
                 )
             )
+            db.flush()
+        if effective_account_id:
+            from app.services.bank_accounts import recalculate_account_balance
+
+            recalculate_account_balance(db, effective_account_id, commit=False)
         db.commit()
     except IntegrityError:
         db.rollback()
@@ -205,16 +213,11 @@ def create_expense(
                 return ExpenseRead.model_validate(loaded), True
         raise
 
-    if effective_account_id:
-        from app.services.bank_accounts import recalculate_account_balance
-
-        recalculate_account_balance(db, effective_account_id)
-
     try:
         from app.services.security import evaluate_transaction_security
         evaluate_transaction_security(db, model)
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.warning("Security evaluation failed for expense %s: %s", model.id, exc)
 
     loaded = get_expense(db, model.id, user_id=user_id)
     return ExpenseRead.model_validate(loaded), False
@@ -233,7 +236,7 @@ def update_expense(
     if "account_id" in fields:
         if payload.account_id is not None:
             account = db.get(BankAccount, payload.account_id)
-            if not account or (user_id is not None and account.user_id is not None and account.user_id != user_id):
+            if not account or (user_id is not None and account.user_id != user_id):
                 raise NotFoundError("Bank account not found.")
         model.account_id = payload.account_id
 
@@ -264,15 +267,15 @@ def update_expense(
     if "merchant" in fields:
         model.merchant = payload.merchant
 
+    db.flush()
+
+    # Recalculate account balance for both old and new accounts atomically in lock-sorted order
+    from app.services.bank_accounts import recalculate_account_balance
+    for acc_id in sorted({aid for aid in (old_account_id, model.account_id) if aid}):
+        recalculate_account_balance(db, acc_id, commit=False)
+
     db.commit()
     db.refresh(model)
-
-    # Recalculate account balance for both old and new accounts
-    from app.services.bank_accounts import recalculate_account_balance
-    if old_account_id:
-        recalculate_account_balance(db, old_account_id)
-    if model.account_id and model.account_id != old_account_id:
-        recalculate_account_balance(db, model.account_id)
 
     loaded = get_expense(db, model.id, user_id=user_id)
     return ExpenseRead.model_validate(loaded)
@@ -282,8 +285,10 @@ def delete_expense(db: Session, expense_id: int, user_id: int | None = None) -> 
     model = get_expense(db, expense_id, user_id=user_id)
     account_id = model.account_id
     db.delete(model)
-    db.commit()
+    db.flush()
 
     if account_id:
         from app.services.bank_accounts import recalculate_account_balance
-        recalculate_account_balance(db, account_id)
+        recalculate_account_balance(db, account_id, commit=False)
+
+    db.commit()

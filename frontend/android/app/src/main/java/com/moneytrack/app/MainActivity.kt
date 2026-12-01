@@ -3,6 +3,10 @@ package com.moneytrack.app
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
+import android.view.View
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import com.getcapacitor.BridgeActivity
 import com.moneytrack.app.BuildConfig
 import com.moneytrack.app.plugins.SmsPlugin
@@ -18,8 +22,37 @@ class MainActivity : BridgeActivity() {
         registerPlugin(SmsPlugin::class.java)
         super.onCreate(savedInstanceState)
 
-        // Set dark obsidian background for window decor behind system bars
-        window.decorView.setBackgroundColor(Color.parseColor("#0B0F19"))
+        // Set graphite dark background for window decor behind system bars to match MoneyTrack Web UI
+        window.decorView.setBackgroundColor(Color.parseColor("#141415"))
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = false
+            isAppearanceLightNavigationBars = false
+        }
+
+        // Apply system bar, camera cutout, and soft-keyboard insets uniformly across Android 7-16 devices
+        findViewById<View>(android.R.id.content)?.let { contentView ->
+            ViewCompat.setOnApplyWindowInsetsListener(contentView) { view, windowInsets ->
+                val insets = windowInsets.getInsets(
+                    WindowInsetsCompat.Type.systemBars()
+                        or WindowInsetsCompat.Type.displayCutout()
+                        or WindowInsetsCompat.Type.ime()
+                )
+                if (
+                    view.paddingLeft != insets.left ||
+                    view.paddingTop != insets.top ||
+                    view.paddingRight != insets.right ||
+                    view.paddingBottom != insets.bottom
+                ) {
+                    view.setPadding(insets.left, insets.top, insets.right, insets.bottom)
+                }
+                WindowInsetsCompat.CONSUMED
+            }
+        }
+
+        bridge?.webView?.apply {
+            overScrollMode = View.OVER_SCROLL_NEVER
+            isHorizontalScrollBarEnabled = false
+        }
 
         handleIntent(intent)
     }

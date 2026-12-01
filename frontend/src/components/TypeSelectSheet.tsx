@@ -4,10 +4,10 @@ import {
   Layers,
   Plus,
   Search,
-  Sparkles,
   Tag,
   X,
 } from 'lucide-react'
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import {
   useCallback,
   useEffect,
@@ -22,6 +22,7 @@ import { createPortal } from 'react-dom'
 import { TypeIcon } from '@/components/TypeIcon'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
+import { EASE_DRAWER, EASE_OUT } from '@/components/ui/motion'
 import { cn } from '@/utils/cn'
 
 export interface TypeOptionItem {
@@ -75,6 +76,7 @@ export function TypeSelectSheet({
   const searchInputRef = useRef<HTMLInputElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
+  const prefersReduced = useReducedMotion()
 
   const [isOpen, setIsOpen] = useState(false)
   const [search, setSearch] = useState('')
@@ -153,15 +155,17 @@ export function TypeSelectSheet({
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault()
+        e.stopImmediatePropagation()
+        e.stopPropagation()
         handleClose()
       }
     }
-    window.addEventListener('keydown', handleKeyDown)
+    window.addEventListener('keydown', handleKeyDown, { capture: true })
 
     return () => {
       clearTimeout(timer)
       document.body.style.overflow = originalOverflow
-      window.removeEventListener('keydown', handleKeyDown)
+      window.removeEventListener('keydown', handleKeyDown, { capture: true })
     }
   }, [isOpen, handleClose])
 
@@ -282,9 +286,8 @@ export function TypeSelectSheet({
       {suggestions.length > 0 && (
         <div className="pt-1">
           <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
-            <span className="text-[11px] font-medium text-subtle shrink-0 flex items-center gap-1 mr-1">
-              <Sparkles className="h-3 w-3 text-primary" aria-hidden />
-              Quick:
+            <span className="mr-1 shrink-0 text-xs font-medium text-muted">
+              Frequent:
             </span>
             {suggestions.slice(0, 4).map((sug) => {
               const isSelected = String(sug.id) === String(value)
@@ -294,10 +297,10 @@ export function TypeSelectSheet({
                   type="button"
                   onClick={() => onChange(sug.id, sug)}
                   className={cn(
-                    'inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition',
+                    'inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors',
                     isSelected
-                      ? 'border-primary bg-primary-soft text-primary font-semibold shadow-xs'
-                      : 'border-line bg-surface text-muted hover:border-primary/30 hover:text-ink active:scale-95',
+                      ? 'border-primary bg-primary-soft text-primary'
+                      : 'border-border bg-surface text-muted hover:border-border-strong hover:text-text',
                   )}
                 >
                   <span
@@ -321,33 +324,41 @@ export function TypeSelectSheet({
       ) : null}
 
       {/* Slide-Down / Bottom Sheet Modal */}
-      {isOpen &&
+      {typeof document !== 'undefined' &&
         createPortal(
-          <div
-            className="fixed inset-0 z-[100] flex flex-col justify-end sm:items-center sm:justify-center"
-            role="dialog"
-            aria-modal="true"
-            data-sheet-open="true"
-            aria-label={label || 'Select type'}
-          >
-            {/* Backdrop */}
-            <div
-              className="fixed inset-0 bg-navy/60 backdrop-blur-xs transition-opacity animate-in fade-in duration-200"
-              onClick={handleClose}
-              aria-hidden="true"
-            />
+          <AnimatePresence>
+            {isOpen ? (
+              <div
+                className="fixed inset-0 z-[100] flex flex-col justify-end sm:items-center sm:justify-center"
+                role="dialog"
+                aria-modal="true"
+                data-sheet-open="true"
+                aria-label={label || 'Select type'}
+              >
+                {/* Backdrop */}
+                <motion.div
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: prefersReduced ? 0 : 0.16, ease: EASE_OUT }}
+                  className="fixed inset-0 bg-black/65"
+                  onClick={handleClose}
+                  aria-hidden="true"
+                />
 
-            {/* Sheet Panel */}
-            <div
-              className={cn(
-                'relative z-10 flex w-full flex-col bg-surface border border-line shadow-2xl transition-all',
-                // Mobile: Bottom sheet sliding up
-                'rounded-t-[28px] max-h-[85vh] sm:rounded-2xl sm:max-h-[75vh] sm:max-w-md sm:border',
-                'animate-in slide-in-from-bottom duration-250 ease-out',
-                'pb-[max(16px,env(safe-area-inset-bottom))]',
-              )}
-              onKeyDown={handleKeyDown}
-            >
+                {/* Sheet Panel */}
+                <motion.div
+                  initial={prefersReduced ? { opacity: 1 } : { opacity: 0, y: 28 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 24 }}
+                  transition={{ duration: prefersReduced ? 0 : 0.24, ease: EASE_DRAWER }}
+                  className={cn(
+                    'relative z-10 flex w-full flex-col border border-border-strong bg-surface shadow-lift',
+                    'rounded-t-[20px] max-h-[85dvh] sm:rounded-xl sm:max-h-[75dvh] sm:max-w-md sm:border',
+                    'pb-[max(16px,env(safe-area-inset-bottom))] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]',
+                  )}
+                  onKeyDown={handleKeyDown}
+                >
               {/* Drag Indicator for Mobile */}
               <div className="pt-3 pb-1 sm:hidden flex justify-center">
                 <span className="h-1.5 w-12 rounded-full bg-line" aria-hidden="true" />
@@ -360,7 +371,7 @@ export function TypeSelectSheet({
                     <Layers className="h-4 w-4" aria-hidden />
                   </div>
                   <div>
-                    <h3 className="text-sm font-bold text-ink">
+                    <h3 className="text-sm font-medium text-text">
                       {label ? `Select ${label}` : 'Select Expense Type'}
                     </h3>
                     <p className="text-[11px] text-muted">
@@ -373,7 +384,7 @@ export function TypeSelectSheet({
                   type="button"
                   onClick={handleClose}
                   aria-label="Close picker"
-                  className="rounded-lg p-1.5 text-muted hover:bg-elevated hover:text-ink transition-colors"
+                  className="flex h-10 w-10 items-center justify-center rounded-lg text-muted transition-colors hover:bg-elevated hover:text-ink"
                 >
                   <X className="h-5 w-5" aria-hidden />
                 </button>
@@ -445,7 +456,7 @@ export function TypeSelectSheet({
                 ) : (
                   Object.entries(groupedOptions).map(([category, items]) => (
                     <div key={category} className="space-y-1">
-                      <div className="px-2 py-1 text-[11px] font-bold uppercase tracking-wider text-subtle flex items-center justify-between">
+                      <div className="px-2 py-1 text-[11px] font-medium text-subtle flex items-center justify-between">
                         <span>{category}</span>
                         <span className="text-[10px] font-normal">{items.length}</span>
                       </div>
@@ -461,10 +472,10 @@ export function TypeSelectSheet({
                               aria-selected={isSelected}
                               onClick={() => handleSelect(item)}
                               className={cn(
-                                'flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left transition-all',
+                                'flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2.5 text-left transition-colors',
                                 isSelected
-                                  ? 'bg-primary-soft/70 border border-primary/30 text-ink shadow-xs'
-                                  : 'hover:bg-elevated border border-transparent text-ink/90 active:scale-[0.99]',
+                                  ? 'border border-border bg-surface-raised text-text shadow-highlight'
+                                  : 'border border-transparent text-text hover:bg-surface-muted',
                               )}
                             >
                               <div className="flex min-w-0 items-center gap-3">
@@ -479,7 +490,7 @@ export function TypeSelectSheet({
                                     <span
                                       className={cn(
                                         'truncate text-base sm:text-sm',
-                                        isSelected ? 'font-bold text-primary' : 'font-medium',
+                                        isSelected ? 'font-medium text-primary' : 'font-normal',
                                       )}
                                     >
                                       {item.name}
@@ -516,23 +527,25 @@ export function TypeSelectSheet({
               {onCreateNew && (
                 <div className="px-4 py-3 border-t border-line bg-surface flex items-center justify-between">
                   <span className="text-xs text-muted">Missing a spending type?</span>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="secondary"
-                    onClick={() => {
-                      handleClose()
-                      onCreateNew()
-                    }}
-                    className="inline-flex items-center gap-1.5"
-                  >
-                    <Plus className="h-3.5 w-3.5 text-primary" aria-hidden />
-                    <span>{createButtonLabel}</span>
-                  </Button>
-                </div>
-              )}
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => {
+                        handleClose()
+                        onCreateNew()
+                      }}
+                      className="inline-flex items-center gap-1.5"
+                    >
+                      <Plus className="h-3.5 w-3.5 text-primary" aria-hidden />
+                      <span>{createButtonLabel}</span>
+                    </Button>
+                  </div>
+                )}
+              </motion.div>
             </div>
-          </div>,
+            ) : null}
+          </AnimatePresence>,
           document.body,
         )}
     </div>

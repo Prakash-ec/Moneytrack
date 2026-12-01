@@ -1,4 +1,4 @@
-import { AlertTriangle, Plus, Sparkles } from 'lucide-react'
+import { AlertTriangle, Plus } from 'lucide-react'
 import { useCallback, useRef, useState } from 'react'
 
 import { Button } from '@/components/ui/Button'
@@ -83,12 +83,7 @@ export function TypeConfirmationDialog({
     <Modal
       open={open}
       onClose={onCancel}
-      title={
-        <div className="flex items-center gap-2">
-          <Sparkles className="h-5 w-5 text-primary" aria-hidden />
-          New expense type suggested
-        </div>
-      }
+      title="New expense type suggested"
       description={
         <>
           No existing expense type matches this receipt. Create <strong>{typeName}</strong> as a
@@ -131,13 +126,13 @@ export function TypeConfirmationDialog({
         </Field>
 
         {scannedReceipt && scannedReceipt.amount_paise && (
-          <div className="rounded-lg border border-line bg-elevated p-3">
-            <p className="text-[10px] font-medium text-muted uppercase tracking-wider mb-2">
+          <div className="rounded-lg border border-border bg-surface-muted p-3">
+            <p className="mb-2 text-xs font-medium text-muted">
               Expense preview
             </p>
             <div className="flex items-center justify-between gap-2">
-              <span className="text-sm text-ink">{scannedReceipt.merchant ?? 'Unknown merchant'}</span>
-              <span className="tabular text-sm font-semibold text-ink">
+              <span className="text-sm text-text">{scannedReceipt.merchant ?? 'Unknown merchant'}</span>
+              <span className="tabular-nums text-sm font-medium text-text">
                 {scannedReceipt.amount_paise !== null ? `${
                   scannedReceipt.currency === 'INR' ? '₹' : ''
                 }${

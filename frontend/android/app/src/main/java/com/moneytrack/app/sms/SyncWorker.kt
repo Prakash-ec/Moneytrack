@@ -18,6 +18,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.TimeUnit
+import org.json.JSONArray
 import org.json.JSONObject
 
 private const val TAG = "MoneytrackSyncWorker"
@@ -40,11 +41,13 @@ class SyncWorker(context: Context, params: WorkerParameters) :
         }
 
         val queue = store.loadQueue()
+        val hasAuthToken = !SecureTokenStore(applicationContext).getToken().isNullOrBlank()
         val ready = queue.filter {
             it.status == CandidateStatus.READY_TO_SYNC ||
                 (it.status == CandidateStatus.FAILED &&
                     it.retryCount < 5 &&
-                    it.error?.contains("Authentication", ignoreCase = true) != true)
+                    (hasAuthToken || it.error?.contains("Authentication", ignoreCase = true) != true) &&
+                    it.error?.contains("conflict", ignoreCase = true) != true)
         }
         if (ready.isEmpty()) return Result.success()
 
@@ -53,11 +56,11 @@ class SyncWorker(context: Context, params: WorkerParameters) :
         if (authToken.isNullOrBlank()) {
             Log.w(TAG, "Sync paused: missing auth token; transactions preserved in queue")
             for (record in ready) {
-                store.upsert(
-                    record.copy(
-                        status = CandidateStatus.FAILED,
-                        error = "Authentication required: please sign in to MoneyTrack"
-                    )
+                store.updateSyncOutcome(
+                    id = record.id,
+                    status = CandidateStatus.FAILED,
+                    error = "Authentication required: please sign in to MoneyTrack",
+                    retryCount = record.retryCount,
                 )
             }
             return Result.success()
@@ -71,34 +74,54 @@ class SyncWorker(context: Context, params: WorkerParameters) :
             val result = syncTransaction(backendUrl, record, activeTypes, authToken)
             val isAuthError = result.error?.contains("401") == true ||
                 result.error?.contains("Authentication", ignoreCase = true) == true
-            val updated = when {
-                result.created || result.replayed -> record.copy(
-                    status = CandidateStatus.SYNCED,
-                    syncedAtMs = System.currentTimeMillis(),
-                    error = null,
-                )
+            when {
+                result.serverStatus == "queued" -> {
+                    store.updateSyncOutcome(
+                        id = record.id,
+                        status = CandidateStatus.PENDING_REVIEW,
+                        error = result.error,
+                        retryCount = record.retryCount,
+                    )
+                }
+                result.serverStatus == "conflict_review" -> {
+                    store.updateSyncOutcome(
+                        id = record.id,
+                        status = CandidateStatus.FAILED,
+                        error = result.error ?: "Reference conflict detected; review required",
+                        retryCount = 5,
+                    )
+                }
+                result.created || result.replayed -> {
+                    store.updateSyncOutcome(
+                        id = record.id,
+                        status = CandidateStatus.SYNCED,
+                        syncedAtMs = System.currentTimeMillis(),
+                        error = null,
+                        retryCount = record.retryCount,
+                    )
+                }
                 isAuthError -> {
                     allOk = false
-                    record.copy(
+                    store.updateSyncOutcome(
+                        id = record.id,
                         status = CandidateStatus.FAILED,
                         error = "Authentication required: please sign in to MoneyTrack",
+                        retryCount = record.retryCount,
                     )
                 }
                 else -> {
                     allOk = false
                     val nextRetry = (record.retryCount + 1).coerceAtMost(5)
                     val delaySeconds = (30L * (1L shl (nextRetry - 1))).coerceAtMost(86400L)
-                    record.copy(
+                    enqueueRetry(applicationContext, delaySeconds)
+                    store.updateSyncOutcome(
+                        id = record.id,
                         status = CandidateStatus.FAILED,
                         error = result.error,
                         retryCount = nextRetry,
-                    ).also {
-                        // Reschedule with backoff via delayed work request.
-                        enqueueRetry(applicationContext, delaySeconds)
-                    }
+                    )
                 }
             }
-            store.upsert(updated)
         }
 
         return if (allOk) Result.success() else Result.retry()
@@ -189,33 +212,37 @@ class SyncWorker(context: Context, params: WorkerParameters) :
          * Robust against missing fields and filters out archived types.
          */
         fun parseExpenseTypesJson(jsonString: String): List<ActiveExpenseType> {
+            val trimmed = jsonString.trim()
+            if (trimmed.isEmpty()) return emptyList()
             val result = mutableListOf<ActiveExpenseType>()
-            val blockRegex = Regex("""\{([^{}]+)\}""")
-            for (match in blockRegex.findAll(jsonString)) {
-                val block = match.groupValues[1]
+            return try {
+                val itemsArray = if (trimmed.startsWith("[")) {
+                    JSONArray(trimmed)
+                } else {
+                    JSONObject(trimmed).optJSONArray("items") ?: JSONArray()
+                }
+                for (i in 0 until itemsArray.length()) {
+                    val item = itemsArray.optJSONObject(i) ?: continue
+                    val isArchived = item.optBoolean("is_archived", false) || item.optBoolean("archived", false)
+                    if (isArchived) continue
 
-                // Check archived flag
-                val archivedMatch = Regex("""(?i)"(?:is_archived|archived)"\s*:\s*(true|false)""").find(block)
-                val isArchived = archivedMatch?.groupValues?.get(1)?.equals("true", ignoreCase = true) == true
-                if (isArchived) continue
+                    val id = item.optInt("id", -1)
+                    if (id <= 0) continue
 
-                // Extract id
-                val idMatch = Regex("""(?i)"id"\s*:\s*(\d+)""").find(block) ?: continue
-                val id = idMatch.groupValues[1].toIntOrNull() ?: continue
-                if (id <= 0) continue
+                    val name = if (item.isNull("name")) "" else item.optString("name", "").trim()
+                    if (name.isEmpty()) continue
 
-                // Extract name
-                val nameMatch = Regex("""(?i)"name"\s*:\s*"([^"]+)"""").find(block) ?: continue
-                val name = nameMatch.groupValues[1].trim()
-                if (name.isEmpty()) continue
-
-                // Extract category
-                val catMatch = Regex("""(?i)"category"\s*:\s*(?:"([^"]+)"|null)""").find(block)
-                val category = catMatch?.groupValues?.getOrNull(1)?.trim()?.takeIf { it.isNotEmpty() }
-
-                result.add(ActiveExpenseType(id = id, name = name, category = category))
+                    val category = if (item.isNull("category")) {
+                        null
+                    } else {
+                        item.optString("category", "").trim().takeIf { it.isNotEmpty() }
+                    }
+                    result.add(ActiveExpenseType(id = id, name = name, category = category))
+                }
+                result
+            } catch (_: Exception) {
+                emptyList()
             }
-            return result
         }
 
         /**
@@ -433,16 +460,26 @@ class SyncWorker(context: Context, params: WorkerParameters) :
                     val entityId = json?.optInt("entity_id", -1)?.takeIf { it > 0 }
                         ?: json?.optInt("id", -1)?.takeIf { it > 0 }
                     val respStatus = json?.optString("status", "") ?: ""
-                    val isCreated = json?.optBoolean("created", false) == true || respStatus == "created"
-                    val isReplayed = json?.optBoolean("replayed", false) == true ||
-                        respStatus == "replayed" ||
-                        respStatus == "matched_manual" ||
-                        respStatus == "queued"
+                    val isTerminalNonPosted = respStatus == "queued" || respStatus == "conflict_review"
+                    val isCreated = !isTerminalNonPosted && (json?.optBoolean("created", false) == true || respStatus == "created")
+                    val isReplayed = !isTerminalNonPosted && (
+                        json?.optBoolean("replayed", false) == true ||
+                            respStatus == "replayed" ||
+                            respStatus == "matched_manual"
+                        )
+                    val serverReason = when (respStatus) {
+                        "conflict_review" -> json?.optString("reason")?.takeIf { it.isNotBlank() }
+                            ?: "Reference conflict detected; review required"
+                        "queued" -> json?.optString("reason")?.takeIf { it.isNotBlank() }
+                            ?: "Queued on server for direction review"
+                        else -> null
+                    }
                     SyncResult(
                         created = isCreated,
                         replayed = isReplayed,
                         expenseId = entityId,
-                        error = null,
+                        error = serverReason,
+                        serverStatus = respStatus.ifBlank { null },
                     )
                 } else {
                     val err = try {

@@ -1,12 +1,9 @@
 import { X } from 'lucide-react'
-import {
-  useEffect,
-  useId,
-  useRef,
-  type ReactNode,
-} from 'react'
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 
+import { EASE_DRAWER, EASE_OUT } from '@/components/ui/motion'
 import { cn } from '@/utils/cn'
 
 type ModalSize = 'sm' | 'md' | 'lg' | 'xl'
@@ -48,6 +45,19 @@ export function Modal({
   const descriptionId = useId()
   const onCloseRef = useRef(onClose)
   onCloseRef.current = onClose
+  const prefersReduced = useReducedMotion()
+
+  const [isMobile, setIsMobile] = useState(() =>
+    typeof window !== 'undefined' ? window.matchMedia('(max-width: 640px)').matches : false,
+  )
+
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 640px)')
+    const sync = () => setIsMobile(mq.matches)
+    sync()
+    mq.addEventListener('change', sync)
+    return () => mq.removeEventListener('change', sync)
+  }, [])
 
   useEffect(() => {
     if (!open) return
@@ -111,51 +121,86 @@ export function Modal({
     }
   }, [open])
 
-  if (!open) return null
+  if (typeof document === 'undefined') return null
 
   return createPortal(
-    <div
-      className="modal-backdrop"
-      role="presentation"
-      onMouseDown={(e) => {
-        if (closeOnBackdrop && e.target === e.currentTarget) {
-          onClose()
-        }
-      }}
-    >
-      <div
-        ref={panelRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        aria-describedby={description ? descriptionId : undefined}
-        tabIndex={-1}
-        className={cn('modal', sizeClasses[size])}
-      >
-        <div className="modal-header">
-          <div className="min-w-0">
-            <h2 id={titleId}>{title}</h2>
-            {description ? <p id={descriptionId} className="mt-1 text-xs text-muted">{description}</p> : null}
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="button button-ghost button-icon h-8 w-8 text-muted hover:text-text"
-            aria-label="Close dialog"
+    <AnimatePresence>
+      {open ? (
+        <motion.div
+          key="modal-backdrop"
+          className="modal-backdrop"
+          role="presentation"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: prefersReduced ? 0 : 0.16, ease: EASE_OUT }}
+          onMouseDown={(e) => {
+            if (closeOnBackdrop && e.target === e.currentTarget) {
+              onClose()
+            }
+          }}
+        >
+          <motion.div
+            key="modal-panel"
+            ref={panelRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={titleId}
+            aria-describedby={description ? descriptionId : undefined}
+            tabIndex={-1}
+            className={cn('modal', sizeClasses[size])}
+            initial={
+              prefersReduced
+                ? { opacity: 1 }
+                : isMobile
+                  ? { opacity: 0, y: 28 }
+                  : { opacity: 0, scale: 0.97, y: 8 }
+            }
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={
+              prefersReduced
+                ? { opacity: 0 }
+                : isMobile
+                  ? { opacity: 0, y: 20 }
+                  : { opacity: 0, scale: 0.98, y: 4 }
+            }
+            transition={{
+              duration: prefersReduced ? 0 : isMobile ? 0.24 : 0.2,
+              ease: isMobile ? EASE_DRAWER : EASE_OUT,
+            }}
           >
-            <X className="h-4 w-4" aria-hidden="true" />
-          </button>
-        </div>
+            <div className="modal-header">
+              <div className="min-w-0">
+                <h2 id={titleId}>{title}</h2>
+                {description ? (
+                  <p id={descriptionId} className="mt-1 text-xs text-muted">
+                    {description}
+                  </p>
+                ) : null}
+              </div>
+              <button
+                type="button"
+                onClick={onClose}
+                className="button button-ghost button-icon h-8 w-8 text-muted hover:text-text"
+                aria-label="Close dialog"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto p-5 sm:p-6">{children}</div>
+            <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">{children}</div>
 
-        {footer ? (
-          <div className="modal-actions">
-            {footer}
-          </div>
-        ) : null}
-      </div>
-    </div>,
+            {footer ? (
+              <div className="modal-actions pb-[max(1rem,env(safe-area-inset-bottom))] sm:pb-4">
+                {footer}
+              </div>
+            ) : (
+              <div className="h-[env(safe-area-inset-bottom)] sm:hidden" aria-hidden="true" />
+            )}
+          </motion.div>
+        </motion.div>
+      ) : null}
+    </AnimatePresence>,
     document.body,
   )
 }

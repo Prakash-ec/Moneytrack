@@ -9,7 +9,7 @@ from app.schemas.income_type import IncomeTypeRead
 class IncomeBase(BaseModel):
     income_type_id: int
     account_id: int | None = None
-    amount_paise: int = Field(gt=0, description="Amount in integer paise (e.g. 10000 = ₹100.00)")
+    amount_paise: int = Field(gt=0, le=10**13, description="Amount in integer paise (e.g. 10000 = ₹100.00)")
     income_date: date
     payer: str | None = Field(default=None, max_length=120)
     description: str | None = Field(default=None, max_length=500)
@@ -27,7 +27,7 @@ class IncomeCreate(IncomeBase):
 class IncomeUpdate(BaseModel):
     income_type_id: int | None = None
     account_id: int | None = None
-    amount_paise: int | None = Field(default=None, gt=0)
+    amount_paise: int | None = Field(default=None, gt=0, le=10**13)
     income_date: date | None = None
     payer: str | None = Field(default=None, max_length=120)
     description: str | None = Field(default=None, max_length=500)
@@ -59,4 +59,3 @@ class IncomeList(BaseModel):
     page_size: int
     pages: int
     total_paise: int = 0
-    total_paise: int

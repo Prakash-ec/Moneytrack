@@ -147,10 +147,15 @@ export default function NotificationsPage() {
   }
 
   const handleSavePreferences = async (updated: Partial<NotificationPreferences>) => {
+    const previous = prefs
+    if (previous) {
+      setPrefs({ ...previous, ...updated })
+    }
     try {
       const res = await api.updateNotificationPreferences(updated)
       setPrefs(res)
     } catch (err) {
+      setPrefs(previous)
       showToast({
         title: 'Could not save preferences',
         description: err instanceof Error ? err.message : 'Please try again.',

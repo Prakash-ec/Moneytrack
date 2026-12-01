@@ -1,79 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="100%" height="100%" fill="none" aria-label="MoneyTrack Squircle App Icon">
-
-  <!-- Squircle Base -->
-  <rect x="8" y="8" width="496" height="496" rx="116" ry="116" fill="#0B0F19" />
-  <!-- Squircle Border -->
-  <rect x="8" y="8" width="496" height="496" rx="116" ry="116" fill="none" stroke="#232B3B" stroke-width="4" />
-  
-  <!-- Ambient Internal Glow -->
-  <rect x="12" y="12" width="488" height="488" rx="112" ry="112" fill="none" />
-
-  <!-- Orbit Tracking Arc -->
+  <rect x="8" y="8" width="496" height="496" rx="116" ry="116" fill="#141415" />
+  <rect x="8" y="8" width="496" height="496" rx="116" ry="116" fill="none" stroke="#EDEDED" stroke-opacity="0.12" stroke-width="4" />
   <path
-    d="M 132 378 A 176 176 0 1 1 390 360"
-    stroke="#36B889"
-    stroke-width="14"
+    d="M 136 356 V 204 C 136 178 156 158 180 158 C 196 158 210 166 220 178 L 256 224 L 292 178 C 302 166 316 158 332 158 C 356 158 376 178 376 204 V 356"
+    stroke="#EDEDED"
+    stroke-width="34"
     stroke-linecap="round"
-    opacity="0.9"
+    stroke-linejoin="round"
   />
-
-  <!-- Active Tracking Sensor Node -->
-  <circle cx="390" cy="360" r="8" fill="#10B981" />
-  <circle cx="390" cy="360" r="14" fill="#10B981" opacity="0.3" />
-
-  <!-- Core M Symbol Group -->
-  <g>
-    <!-- Left Anchor & Arch -->
-    <path
-      d="M 152 356
-         V 212
-         C 152 187 172 166 197 166
-         C 211.5 166 224.5 172.5 233 183.5
-         L 256 213
-         L 222 258
-         L 198 225
-         C 192.5 217.5 182 221.5 182 230.5
-         V 356
-         C 182 362 177 367 171 367
-         L 163 367
-         C 157 367 152 362 152 356 Z"
-      fill="#36B889"
-    />
-
-    <!-- Right Growth Vector Arrow -->
-    <path
-      d="M 233 241
-         L 256 213
-         L 278.5 241
-         L 329 174
-         C 338 162.5 351.5 156 366.5 156
-         C 376.5 156 385.5 159 392.5 164.5
-         L 392.5 120
-         C 392.5 113.5 398 108 404.5 108
-         L 407.5 108
-         C 414 108 419.5 113.5 419.5 120
-         L 419.5 200
-         C 419.5 206.5 414 212 407.5 212
-         L 327.5 212
-         C 321 212 315.5 206.5 315.5 200
-         L 315.5 196
-         C 315.5 189.5 321 184 327.5 184
-         L 371 184
-         C 365 178 356.5 174 347 174
-         C 340 174 333 177.5 328 183.5
-         L 277 251
-         V 356
-         C 277 362 272 367 266 367
-         L 258 367
-         C 252 367 247 362 247 356
-         V 277
-         L 233 241 Z"
-      fill="#16845B"
-    />
-
-    <!-- Central Fulcrum Intelligence Nexus -->
-    <circle cx="256" cy="245" r="14" fill="#0B0F19" />
-    <circle cx="256" cy="245" r="10" fill="#06231A" />
-    <circle cx="256" cy="245" r="4" fill="#FFFFFF" />
-  </g>
+  <circle cx="376" cy="158" r="22" fill="#4CC38A" />
 </svg>

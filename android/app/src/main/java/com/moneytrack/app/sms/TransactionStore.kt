@@ -3,6 +3,7 @@ package com.moneytrack.app.sms
 import android.content.Context
 import java.io.File
 import org.json.JSONArray
+import org.json.JSONException
 import org.json.JSONObject
 
 const val QUEUE_FILE_NAME = "sms_transaction_queue.json"
@@ -16,9 +17,6 @@ const val DEFAULT_PRODUCTION_BACKEND_URL = "https://moneytrack-backend-g5is.onre
 class TransactionStore(private val storageDir: File) {
 
     constructor(context: Context) : this(context.filesDir)
-
-    private val queueLock = Any()
-    private val settingsLock = Any()
 
     // ------------------------------------------------------------------ queue
 
@@ -61,7 +59,8 @@ class TransactionStore(private val storageDir: File) {
                     notificationId = record.notificationId ?: existing.notificationId,
                     notified = record.notified || existing.notified,
                     syncedAtMs = record.syncedAtMs ?: existing.syncedAtMs,
-                    error = if (forceUserEdit) record.error else (record.error ?: existing.error)
+                    error = if (forceUserEdit) record.error else (record.error ?: existing.error),
+                    retryCount = if (forceUserEdit) record.retryCount else maxOf(record.retryCount, existing.retryCount),
                 )
                 current[existingIndex] = merged
                 writeQueue(queueFile(), current)
@@ -164,7 +163,7 @@ class TransactionStore(private val storageDir: File) {
 
                 val isPromo = p.classification == FinancialTxnType.PROMOTIONAL_SMS ||
                     Fingerprint.isPromotionalSender(p.sender) ||
-                    evidenceLower.contains("audible")
+                    evidenceLower.contains("audible premium")
 
                 val isOtp = p.classification == FinancialTxnType.OTP ||
                     evidenceLower.contains("verification code") ||
@@ -245,6 +244,30 @@ class TransactionStore(private val storageDir: File) {
         }
     }
 
+    fun updateSyncOutcome(
+        id: String,
+        status: CandidateStatus,
+        syncedAtMs: Long? = null,
+        error: String? = null,
+        retryCount: Int? = null,
+    ): TransactionRecord? {
+        synchronized(queueLock) {
+            val current = readQueue(queueFile()).toMutableList()
+            val idx = current.indexOfFirst { it.id == id }
+            if (idx < 0) return null
+            val existing = current[idx]
+            val updated = existing.copy(
+                status = status,
+                syncedAtMs = syncedAtMs ?: existing.syncedAtMs,
+                error = error,
+                retryCount = retryCount ?: existing.retryCount,
+            )
+            current[idx] = updated
+            writeQueue(queueFile(), current)
+            return updated
+        }
+    }
+
     // ------------------------------------------------------------- settings
 
     fun getSettings(): SmsSettings {
@@ -264,13 +287,38 @@ class TransactionStore(private val storageDir: File) {
     private fun queueFile() = File(storageDir, QUEUE_FILE_NAME)
     private fun settingsFile() = File(storageDir, SETTINGS_FILE_NAME)
 
+    private fun backupCorruptFile(file: File) {
+        try {
+            if (!file.exists()) return
+            val backup = File(file.parentFile, "${file.name}.corrupt.${System.currentTimeMillis()}")
+            if (!file.renameTo(backup)) {
+                file.copyTo(backup, overwrite = true)
+                file.delete()
+            }
+        } catch (_: Exception) {
+            // Best-effort quarantine of corrupt file
+        }
+    }
+
     private fun readQueue(file: File): List<TransactionRecord> {
         if (!file.exists()) return emptyList()
         val text = file.readText().trim()
         if (text.isEmpty()) return emptyList()
-        val obj = JSONObject(text)
-        val arr = obj.getJSONArray("records")
-        return (0 until arr.length()).map { arr.getJSONObject(it) }.mapNotNull { recordFromJson(it) }
+        return try {
+            val obj = JSONObject(text)
+            val arr = obj.getJSONArray("records")
+            (0 until arr.length()).mapNotNull { idx ->
+                val item = arr.optJSONObject(idx) ?: return@mapNotNull null
+                try {
+                    recordFromJson(item)
+                } catch (_: Exception) {
+                    null
+                }
+            }
+        } catch (_: JSONException) {
+            backupCorruptFile(file)
+            emptyList()
+        }
     }
 
     private fun replaceFileSafely(tmp: File, target: File) {
@@ -296,12 +344,19 @@ class TransactionStore(private val storageDir: File) {
 
     private fun readSettings(file: File): SmsSettings {
         if (!file.exists()) return SmsSettings.defaults()
-        val obj = JSONObject(file.readText())
-        return SmsSettings(
-            smsAutomationEnabled = obj.optBoolean("smsAutomationEnabled", false),
-            backendUrl = obj.optNullableString("backendUrl")?.takeIf { it.isNotBlank() } ?: DEFAULT_PRODUCTION_BACKEND_URL,
-            notificationsEnabled = obj.optBoolean("notificationsEnabled", true),
-        )
+        val text = file.readText().trim()
+        if (text.isEmpty()) return SmsSettings.defaults()
+        return try {
+            val obj = JSONObject(text)
+            SmsSettings(
+                smsAutomationEnabled = obj.optBoolean("smsAutomationEnabled", false),
+                backendUrl = obj.optNullableString("backendUrl")?.takeIf { it.isNotBlank() } ?: DEFAULT_PRODUCTION_BACKEND_URL,
+                notificationsEnabled = obj.optBoolean("notificationsEnabled", true),
+            )
+        } catch (_: JSONException) {
+            backupCorruptFile(file)
+            SmsSettings.defaults()
+        }
     }
 
     private fun writeSettings(file: File, settings: SmsSettings) {
@@ -315,6 +370,9 @@ class TransactionStore(private val storageDir: File) {
     }
 
     companion object {
+        private val queueLock = Any()
+        private val settingsLock = Any()
+
         internal fun recordToJson(r: TransactionRecord): JSONObject {
         val obj = JSONObject()
         obj.put("id", r.id)
@@ -388,6 +446,8 @@ class TransactionStore(private val storageDir: File) {
         val status = when (statusStr) {
             "DEBIT" -> TxnStatus.DEBIT
             "CREDIT" -> TxnStatus.CREDIT
+            "FAILED" -> TxnStatus.FAILED
+            "REVERSAL" -> TxnStatus.REVERSAL
             else -> TxnStatus.UNKNOWN
         }
         val merchant = obj.optNullableString("merchant")?.takeIf { it.isNotBlank() }
@@ -421,7 +481,7 @@ class TransactionStore(private val storageDir: File) {
                     evidenceLower.contains("remaining data") ||
                     evidenceLower.contains("data usage alert") ||
                     evidenceLower.contains("டேட்டா")
-                val isTruePromo = Fingerprint.isPromotionalSender(sender) || evidenceLower.contains("audible")
+                val isTruePromo = Fingerprint.isPromotionalSender(sender) || evidenceLower.contains("audible premium")
 
                 if (hasFinancialEvidence && !isTrueDataQuota && !isTruePromo) {
                     // Parser-version-aware recovery: reconstruct true classification

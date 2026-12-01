@@ -134,7 +134,7 @@ def create_income(
         bank_acc = db.get(BankAccount, payload.account_id)
         if not bank_acc:
             raise NotFoundError("Bank account not found.")
-        if user_id is not None and bank_acc.user_id is not None and bank_acc.user_id != user_id:
+        if user_id is not None and bank_acc.user_id != user_id:
             raise NotFoundError("Bank account not found.")
 
     income = Income(
@@ -155,6 +155,9 @@ def create_income(
     )
     db.add(income)
     try:
+        db.flush()
+        if income.account_id:
+            recalculate_account_balance(db, income.account_id, commit=False)
         db.commit()
     except IntegrityError:
         db.rollback()
@@ -170,11 +173,6 @@ def create_income(
             if existing:
                 return existing, True
         raise
-
-    db.refresh(income)
-
-    if income.account_id:
-        recalculate_account_balance(db, income.account_id)
 
     db.refresh(income)
     return income, False
@@ -207,7 +205,7 @@ def update_income(
         bank_acc = db.get(BankAccount, data["account_id"])
         if not bank_acc:
             raise NotFoundError("Bank account not found.")
-        if user_id is not None and bank_acc.user_id is not None and bank_acc.user_id != user_id:
+        if user_id is not None and bank_acc.user_id != user_id:
             raise NotFoundError("Bank account not found.")
 
     if "note" in data and "description" not in data:
@@ -224,14 +222,13 @@ def update_income(
             setattr(income, field, val)
 
     income.updated_at = datetime.now(UTC)
+    db.flush()
+
+    # Recalculate old and new account balances atomically in lock-sorted order
+    for acc_id in sorted({aid for aid in (prev_account_id, income.account_id) if aid}):
+        recalculate_account_balance(db, acc_id, commit=False)
+
     db.commit()
-
-    # Recalculate old and new account balances
-    if prev_account_id:
-        recalculate_account_balance(db, prev_account_id)
-    if income.account_id and income.account_id != prev_account_id:
-        recalculate_account_balance(db, income.account_id)
-
     db.refresh(income)
     return income
 
@@ -243,9 +240,10 @@ def delete_income(db: Session, income_id: int, user_id: int | None = None) -> bo
 
     account_id = income.account_id
     db.delete(income)
-    db.commit()
+    db.flush()
 
     if account_id:
-        recalculate_account_balance(db, account_id)
+        recalculate_account_balance(db, account_id, commit=False)
 
+    db.commit()
     return True

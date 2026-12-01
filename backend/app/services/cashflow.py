@@ -1,4 +1,5 @@
 from datetime import date
+
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, joinedload
 
@@ -53,11 +54,12 @@ def get_cashflow_summary(
 
     # Read-only: balances are updated at mutation time, no N+1 writes on GET
     total_bank_balance = sum(acc.current_balance_paise for acc in accounts)
-    total_reported = sum(
+    reported_values = [
         acc.last_reported_balance_paise
         for acc in accounts
         if acc.last_reported_balance_paise is not None
-    )
+    ]
+    total_reported = sum(reported_values) if reported_values else None
     discrepancy_count = sum(
         1 for acc in accounts if acc.reconciliation_status == "discrepancy"
     )
@@ -97,7 +99,7 @@ def get_cashflow_summary(
         net_cashflow_paise=net_cashflow,
         savings_rate_percent=savings_rate,
         total_bank_balance_paise=total_bank_balance,
-        total_reported_balance_paise=total_reported if total_reported > 0 else None,
+        total_reported_balance_paise=total_reported,
         account_count=len(accounts),
         reconciliation_discrepancy_count=discrepancy_count,
         recent_incomes=[IncomeRead.model_validate(inc) for inc in recent_incomes],

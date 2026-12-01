@@ -1,4 +1,5 @@
 import logging
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -23,8 +24,13 @@ def record_expense_refund(
     """Records a refund or reversal for an expense, enforcing cumulative refund caps
     and duplicate protection.
     """
+    if refund_amount_paise <= 0:
+        raise ValueError("Refund amount must be positive")
+
     expense = db.scalar(
-        select(Expense).where(Expense.id == original_expense_id, Expense.user_id == user_id)
+        select(Expense)
+        .where(Expense.id == original_expense_id, Expense.user_id == user_id)
+        .with_for_update()
     )
     if not expense:
         raise ValueError(f"Expense {original_expense_id} not found for user {user_id}")

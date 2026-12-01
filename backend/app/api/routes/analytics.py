@@ -7,11 +7,23 @@ from sqlalchemy.orm import Session
 from app.api.deps import get_current_user
 from app.db.session import get_db
 from app.models.user import User
-from app.schemas.analytics import ByTypeRead, ComparisonRead, SummaryRead, TrendsRead
+from app.schemas.analytics import ByTypeRead, ComparisonRead, DashboardRead, SummaryRead, TrendsRead
 from app.services import analytics as service
 from app.services.periods import resolve_period
 
 router = APIRouter(prefix="/analytics", tags=["Analytics"])
+
+
+@router.get("/dashboard", response_model=DashboardRead, summary="Consolidated overview dashboard data")
+def dashboard(
+    start_date: date | None = Query(default=None),
+    end_date: date | None = Query(default=None),
+    granularity: Literal["daily", "weekly", "monthly"] = Query(default="daily"),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> DashboardRead:
+    start, end = resolve_period(start_date, end_date)
+    return service.dashboard(db, start, end, granularity=granularity, user_id=current_user.id)
 
 
 @router.get("/summary", response_model=SummaryRead, summary="Totals for a date range")

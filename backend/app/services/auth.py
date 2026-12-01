@@ -1,3 +1,4 @@
+import secrets
 import threading
 from typing import Any
 
@@ -59,6 +60,14 @@ SYSTEM_INCOME_TYPE_KEYS = {
 
 class AuthenticationError(Exception):
     """Raised when authentication credentials are invalid or missing."""
+
+
+class DummyLoginDisabledError(Exception):
+    """Raised when dummy login is attempted while disabled by configuration."""
+
+
+DUMMY_USER_EMAIL = "demo@moneytrack.dev"
+DUMMY_USER_DEFAULT_NAME = "Demo User"
 
 
 def claim_legacy_records_for_user(db: Session, user_id: int, commit: bool = True) -> None:
@@ -179,6 +188,43 @@ def authenticate_user(db: Session, data: UserLogin) -> tuple[User, str]:
     return user, token
 
 
+def dummy_login(db: Session, full_name: str | None = None) -> tuple[User, str]:
+    """Signs into a dedicated temporary demo account when dummy login is enabled.
+
+    Preserves tenant isolation by always scoping to the dedicated demo user
+    (never issuing tokens for arbitrary existing user emails).
+    """
+    current_settings = get_settings()
+    if not current_settings.allow_dummy_login:
+        raise DummyLoginDisabledError("Dummy login is disabled on this instance.")
+
+    with _bootstrap_lock:
+        if db.bind and db.bind.dialect.name == "postgresql":
+            db.execute(text("SELECT pg_advisory_xact_lock(84729103)"))
+
+        user = db.query(User).filter(User.email == DUMMY_USER_EMAIL).first()
+        if user is not None:
+            if not user.is_active:
+                raise AuthenticationError("Dummy user account is disabled.")
+        else:
+            resolved_name = (
+                full_name.strip() if full_name and full_name.strip() else DUMMY_USER_DEFAULT_NAME
+            )
+            user = User(
+                email=DUMMY_USER_EMAIL,
+                hashed_password=hash_password(secrets.token_urlsafe(32)),
+                full_name=resolved_name,
+                is_active=True,
+                is_superuser=False,
+            )
+            db.add(user)
+            db.commit()
+            db.refresh(user)
+
+    token = create_access_token(subject=user.id)
+    return user, token
+
+
 def get_setup_status(db: Session) -> SetupStatusRead:
     """Checks whether the application has at least one registered user and whether registration is allowed."""
     user_count = db.query(User).count()
@@ -188,4 +234,5 @@ def get_setup_status(db: Session) -> SetupStatusRead:
         is_configured=user_count > 0,
         user_count=user_count,
         allow_registration=allow_reg,
+        allow_dummy_login=current_settings.allow_dummy_login,
     )

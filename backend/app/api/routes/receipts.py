@@ -8,7 +8,12 @@ from app.db.session import get_db
 from app.models.expense_type import ExpenseType
 from app.models.user import User
 from app.schemas.receipt import ReceiptParseResponse, ReceiptTextRequest
-from app.services.ocr import OCRUnavailableError, get_ocr_provider, validate_image_bytes
+from app.services.ocr import (
+    MAX_IMAGE_SIZE_BYTES,
+    OCRUnavailableError,
+    get_ocr_provider,
+    validate_image_bytes,
+)
 from app.services.receipt_parser import get_receipt_parser
 
 router = APIRouter(prefix="/receipts", tags=["Receipts"])
@@ -63,7 +68,18 @@ async def parse_receipt(
         file = form.get("file")
         if file and hasattr(file, "read"):
             try:
-                image_bytes = await file.read()
+                chunks = bytearray()
+                while True:
+                    chunk = await file.read(64 * 1024)
+                    if not chunk:
+                        break
+                    chunks.extend(chunk)
+                    if len(chunks) > MAX_IMAGE_SIZE_BYTES:
+                        raise ValueError(
+                            f"Image file size exceeds the maximum allowed size of "
+                            f"{MAX_IMAGE_SIZE_BYTES // (1024 * 1024)} MB."
+                        )
+                image_bytes = bytes(chunks)
                 validate_image_bytes(image_bytes)
             except ValueError as exc:
                 raise HTTPException(

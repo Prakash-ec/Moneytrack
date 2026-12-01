@@ -9,6 +9,7 @@ from app.core.constants import DEFAULT_TYPE_COLOR, DEFAULT_TYPE_ICON
 from app.core.money import change_percent, divide_round
 from app.models.expense import Expense
 from app.models.expense_type import ExpenseType
+from app.schemas.common import Direction
 from app.schemas.expense_type import (
     ExpenseBrief,
     ExpenseTypeCreate,
@@ -202,7 +203,9 @@ def set_archived(
     db: Session, type_id: int, archived: bool, user_id: int | None = None
 ) -> ExpenseTypeRead:
     model = get_expense_type(db, type_id, user_id=user_id)
-    if user_id is not None and model.user_id is not None and model.user_id != user_id:
+    if user_id is not None and model.user_id is None:
+        raise ConflictError("System default expense types cannot be archived.")
+    if user_id is not None and model.user_id != user_id:
         raise ConflictError("You do not have permission to archive this expense type.")
     model.is_archived = archived
     db.commit()
@@ -277,6 +280,7 @@ def expense_type_summary(
         prev_query = prev_query.where(Expense.user_id == user_id)
     previous_total = int(db.scalar(prev_query) or 0)
     change = total - previous_total
+    direction: Direction
     if previous_total == 0 and total == 0:
         direction = "none"
     elif previous_total == 0:

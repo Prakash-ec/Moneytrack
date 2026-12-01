@@ -1,15 +1,15 @@
-from typing import List, Optional
-from fastapi import APIRouter, Depends, Query, HTTPException
+
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
 from app.db.session import get_db
 from app.models.user import User
 from app.schemas.security_alert import (
+    SecurityActionRequest,
+    SecurityActionResponse,
     SecurityAlertRead,
     SecuritySummary,
-    SecurityActionResponse,
-    SecurityActionRequest,
 )
 from app.services import security as security_service
 
@@ -24,15 +24,17 @@ def get_security_summary(
     return security_service.get_security_summary(db, user_id=current_user.id)
 
 
-@router.get("/alerts", response_model=List[SecurityAlertRead])
+@router.get("/alerts", response_model=list[SecurityAlertRead])
 def list_security_alerts(
-    status: Optional[str] = Query(None, description="Filter by status: NEEDS_REVIEW, RECOGNISED, DISPUTED, RESOLVED"),
+    status: str | None = Query(None, description="Filter by status: NEEDS_REVIEW, RECOGNISED, DISPUTED, RESOLVED"),
+    status_filter: str | None = Query(None, description="Alias for status filter"),
     limit: int = Query(50, ge=1, le=100),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    effective_status = status or status_filter
     alerts = security_service.list_security_alerts(
-        db, status=status, limit=limit, user_id=current_user.id
+        db, status=effective_status, limit=limit, user_id=current_user.id
     )
     return [SecurityAlertRead.model_validate(a) for a in alerts]
 
@@ -53,4 +55,4 @@ def action_security_alert(
             user_id=current_user.id,
         )
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail=str(e)) from e

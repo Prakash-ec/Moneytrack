@@ -12,7 +12,6 @@ import {
   Search,
   Settings,
   ShieldCheck,
-  Sparkles,
   Sun,
   Tags,
   TrendingUp,
@@ -299,11 +298,15 @@ export function CommandPalette({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center pt-16 sm:pt-24 px-4 bg-black/60 backdrop-blur-md animate-fade-in"
+      className="fixed inset-0 z-50 flex items-start justify-center bg-black/65 px-4 pt-16 sm:pt-24 animate-fade-in"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-xl rounded-2xl bg-[var(--surface)] border border-[var(--border-strong)] shadow-2xl overflow-hidden flex flex-col"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Command palette"
+        data-sheet-open="true"
+        className="flex w-full max-w-xl flex-col overflow-hidden rounded-xl border border-border-strong bg-surface shadow-lift"
         onClick={(e) => e.stopPropagation()}
         onKeyDown={handleKeyDown}
       >
@@ -345,8 +348,8 @@ export function CommandPalette({
                   className={cn(
                     'w-full flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl text-left transition-colors',
                     isSelected
-                      ? 'bg-[var(--primary)] text-white shadow-sm'
-                      : 'text-[var(--text)] hover:bg-[var(--primary-soft)]',
+                      ? 'border border-border bg-surface-raised text-text shadow-highlight'
+                      : 'border border-transparent text-text hover:bg-surface-muted',
                   )}
                 >
                   <div className="flex items-center gap-3 min-w-0">
@@ -354,21 +357,16 @@ export function CommandPalette({
                       className={cn(
                         'flex items-center justify-center h-8 w-8 rounded-lg flex-shrink-0 transition-colors',
                         isSelected
-                          ? 'bg-white/20 text-white'
+                          ? 'bg-primary text-white'
                           : 'bg-[var(--primary-soft)] text-[var(--primary)]',
                       )}
                     >
                       <Icon className="h-4 w-4" aria-hidden />
                     </span>
                     <div className="min-w-0">
-                      <div className="text-[13.5px] font-semibold truncate text-[var(--text)]">{item.title}</div>
+                      <div className="truncate text-[13.5px] font-medium text-text">{item.title}</div>
                       {item.subtitle && (
-                        <div
-                          className={cn(
-                            'text-xs truncate mt-0.5',
-                            isSelected ? 'text-white/85' : 'text-[var(--muted)]',
-                          )}
-                        >
+                        <div className="mt-0.5 truncate text-xs text-muted">
                           {item.subtitle}
                         </div>
                       )}
@@ -378,15 +376,15 @@ export function CommandPalette({
                   <div className="flex items-center gap-2 flex-shrink-0">
                     <span
                       className={cn(
-                        'text-[11px] uppercase font-bold tracking-wider px-2 py-0.5 rounded',
+                        'rounded px-1.5 py-0.5 font-mono text-[11px] font-medium',
                         isSelected
-                          ? 'bg-white/20 text-white'
-                          : 'bg-[var(--border)] text-[var(--muted)]',
+                          ? 'bg-primary/15 text-primary'
+                          : 'bg-surface-muted text-muted',
                       )}
                     >
                       {item.category}
                     </span>
-                    <ArrowRight className={cn('h-3.5 w-3.5', isSelected ? 'text-white' : 'opacity-0')} />
+                    <ArrowRight className={cn('h-3.5 w-3.5', isSelected ? 'text-primary' : 'opacity-0')} />
                   </div>
                 </button>
               )
@@ -406,9 +404,8 @@ export function CommandPalette({
               <kbd className="px-1.5 py-0.5 rounded bg-[var(--border)] text-[10px] font-mono">esc</kbd> to close
             </span>
           </div>
-          <div className="flex items-center gap-1 font-semibold text-[var(--primary)]">
-            <Sparkles className="h-3.5 w-3.5" />
-            <span>MoneyTrack Quick Command</span>
+          <div className="flex items-center gap-1.5 font-medium text-muted">
+            <span>Quick command</span>
           </div>
         </div>
       </div>

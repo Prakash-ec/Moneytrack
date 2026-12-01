@@ -45,7 +45,7 @@ interface SmsPluginWeb {
   setBackendUrl(options: { url: string }): Promise<void>
   getSettings(): Promise<SmsSettings>
   getPendingTransactions(): Promise<{ items: PendingTransaction[] }>
-  confirmTransaction(options: { id: string }): Promise<void>
+  confirmTransaction(options: { id: string; direction?: 'CREDIT' | 'DEBIT' }): Promise<void>
   rejectTransaction(options: { id: string }): Promise<void>
   dismissTransaction(options: { id: string }): Promise<void>
   clearPendingQueue(): Promise<{ cleared: boolean }>
@@ -56,6 +56,7 @@ interface SmsPluginWeb {
     date?: string | null
     note?: string | null
     type?: string | null
+    direction?: 'CREDIT' | 'DEBIT' | null
   }): Promise<void>
   syncNow(): Promise<void>
   importHistoricalSms(options: { days: number }): Promise<{

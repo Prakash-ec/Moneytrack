@@ -8,7 +8,6 @@ import {
   Plus,
   ReceiptText,
   Scale,
-  Sparkles,
   TrendingUp,
   Trash2,
 } from 'lucide-react'
@@ -170,7 +169,7 @@ export function TypeDetailPage() {
           <TypeIcon icon={expenseType.icon} color={expenseType.color} size="lg" />
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-2xl font-semibold tracking-[-0.02em] text-[var(--text)] sm:text-3xl">
+              <h1 className="text-2xl font-medium tracking-[-0.025em] text-[var(--text)] sm:text-3xl">
                 {expenseType.name}
               </h1>
               {expenseType.is_archived ? <Badge tone="archive">Archived</Badge> : null}
@@ -253,11 +252,11 @@ export function TypeDetailPage() {
           >
             <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end">
               <div>
-                <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[var(--muted)]">
+                <p className="text-[13px] font-normal text-muted">
                   Spent on {expenseType.name}
                 </p>
                 <div className="mt-2 flex flex-wrap items-center gap-3">
-                  <p className="tabular text-3xl font-semibold tracking-[-0.03em] text-[var(--text)] sm:text-4xl">
+                  <p className="tabular text-3xl font-medium tracking-[-0.03em] text-[var(--text)] sm:text-4xl">
                     {formatINR(summary.total_paise)}
                   </p>
                   <ComparisonBadge
@@ -358,7 +357,7 @@ export function TypeDetailPage() {
               />
             ) : (expensesQuery.data?.items.length ?? 0) === 0 ? (
               <EmptyState
-                icon={Sparkles}
+                icon={ReceiptText}
                 title="No expenses in this period"
                 description={
                   expenseType.is_archived
@@ -382,7 +381,7 @@ export function TypeDetailPage() {
           <Card className="p-4 sm:p-5">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
-                <h2 className="text-sm font-semibold text-[var(--text)]">Delete this expense type</h2>
+                <h2 className="text-sm font-medium text-[var(--text)]">Delete this expense type</h2>
                 <p className="mt-0.5 max-w-xl text-xs leading-5 text-[var(--muted)]">
                   {expenseType.transaction_count > 0
                     ? `This type is used by ${expenseType.transaction_count} ${

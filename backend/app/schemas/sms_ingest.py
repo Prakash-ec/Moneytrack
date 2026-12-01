@@ -12,7 +12,7 @@ class SmsIngestRequest(BaseModel):
     classification: str | None = None
     confidence: str | None = None
     reconciliation_layer: str | None = None
-    amount_paise: int = Field(gt=0)
+    amount_paise: int = Field(gt=0, le=10**13)
     merchant_or_payer: str | None = None
     reference: str | None = None
     transaction_date: str | None = None  # ISO yyyy-MM-dd

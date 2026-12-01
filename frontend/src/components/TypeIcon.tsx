@@ -26,7 +26,6 @@ import {
   Shirt,
   ShoppingBag,
   Smartphone,
-  Sparkles,
   Stethoscope,
   Tag,
   TrainFront,
@@ -75,7 +74,7 @@ export const ICON_OPTIONS: Array<{ value: string; label: string; icon: LucideIco
   { value: 'paw-print', label: 'Pets', icon: PawPrint },
   { value: 'baby', label: 'Family', icon: Baby },
   { value: 'dollar-sign', label: 'Money', icon: CircleDollarSign },
-  { value: 'sparkles', label: 'Other', icon: Sparkles },
+  { value: 'sparkles', label: 'Other', icon: ReceiptText },
   { value: 'tag', label: 'Tag', icon: Tag },
 ]
 
@@ -117,7 +116,7 @@ export function TypeIcon({
       }}
       aria-hidden
     >
-      <Icon className={classes.icon} strokeWidth={1.9} />
+      <Icon className={classes.icon} strokeWidth={1.5} />
     </span>
   )
 }

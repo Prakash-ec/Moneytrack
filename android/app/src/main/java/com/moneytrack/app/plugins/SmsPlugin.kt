@@ -19,7 +19,9 @@ import com.getcapacitor.annotation.Permission
 import com.getcapacitor.annotation.PermissionCallback
 import com.moneytrack.app.security.SecureTokenStore
 import com.moneytrack.app.sms.CandidateStatus
+import com.moneytrack.app.sms.FinancialTxnType
 import com.moneytrack.app.sms.Fingerprint
+import com.moneytrack.app.sms.ParsedTransaction
 import com.moneytrack.app.sms.SmsEligibility
 import com.moneytrack.app.sms.SmsNotificationHelper
 import com.moneytrack.app.sms.SmsParser
@@ -27,6 +29,7 @@ import com.moneytrack.app.sms.SmsReconciliation
 import com.moneytrack.app.sms.SyncWorker
 import com.moneytrack.app.sms.TransactionRecord
 import com.moneytrack.app.sms.TransactionStore
+import com.moneytrack.app.sms.TxnStatus
 import java.util.concurrent.TimeUnit
 
 @CapacitorPlugin(
@@ -53,7 +56,15 @@ class SmsPlugin : Plugin() {
         val ctx = context
         val sms = ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECEIVE_SMS)
         val readSms = ContextCompat.checkSelfPermission(ctx, Manifest.permission.READ_SMS)
-        val notif = ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS)
+        val notif = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+            ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            if (androidx.core.app.NotificationManagerCompat.from(ctx).areNotificationsEnabled()) {
+                PackageManager.PERMISSION_GRANTED
+            } else {
+                PackageManager.PERMISSION_DENIED
+            }
+        }
         val store = TransactionStore(ctx)
         val settings = store.getSettings()
         val result = JSObject()
@@ -127,7 +138,29 @@ class SmsPlugin : Plugin() {
             return
         }
         val secureStore = SecureTokenStore(context)
-        secureStore.saveToken(token)
+        if (!secureStore.saveToken(token)) {
+            call.reject("Secure token storage unavailable")
+            return
+        }
+        // Re-queue previously auth-failed transactions so they resume automatically after login
+        val store = TransactionStore(context)
+        var recovered = false
+        for (record in store.loadQueue()) {
+            if (record.status == CandidateStatus.FAILED &&
+                record.error?.contains("Authentication", ignoreCase = true) == true
+            ) {
+                store.updateSyncOutcome(
+                    id = record.id,
+                    status = CandidateStatus.READY_TO_SYNC,
+                    error = null,
+                    retryCount = record.retryCount,
+                )
+                recovered = true
+            }
+        }
+        if (recovered) {
+            enqueueSync(context)
+        }
         val result = JSObject()
         result.put("saved", true)
         call.resolve(result)
@@ -162,14 +195,52 @@ class SmsPlugin : Plugin() {
         call.resolve(result)
     }
 
+    private fun applyUserDirection(parsed: ParsedTransaction, rawDirection: String?): ParsedTransaction {
+        if (rawDirection == null) return parsed
+        val isUpi = parsed.paymentChannel?.equals("UPI", ignoreCase = true) == true
+        return when (rawDirection) {
+            "CREDIT" -> parsed.copy(
+                status = TxnStatus.CREDIT,
+                classification = if (parsed.classification == FinancialTxnType.AMBIGUOUS_REVIEW || !parsed.classification.isFinancial() || parsed.classification.isDebit()) {
+                    if (isUpi) FinancialTxnType.UPI_CREDIT else FinancialTxnType.BANK_CREDIT
+                } else {
+                    parsed.classification
+                },
+            )
+            "DEBIT" -> parsed.copy(
+                status = TxnStatus.DEBIT,
+                classification = if (parsed.classification == FinancialTxnType.AMBIGUOUS_REVIEW || !parsed.classification.isDebit()) {
+                    if (isUpi) FinancialTxnType.UPI_DEBIT else FinancialTxnType.BANK_DEBIT
+                } else {
+                    parsed.classification
+                },
+            )
+            else -> parsed
+        }
+    }
+
     @PluginMethod
     fun confirmTransaction(call: PluginCall) {
         val id = call.getString("id") ?: run { call.reject("id required"); return }
+        val rawDirection = call.getString("direction")?.trim()?.uppercase()?.takeIf { it.isNotEmpty() }
+        if (rawDirection != null && rawDirection != "CREDIT" && rawDirection != "DEBIT") {
+            call.reject("direction must be CREDIT or DEBIT")
+            return
+        }
         val ctx = context
         val store = TransactionStore(ctx)
         val record = store.loadQueue().find { it.id == id } ?: run { call.reject("not found"); return }
-        val updated = record.copy(status = CandidateStatus.READY_TO_SYNC)
-        store.upsert(updated)
+        if (record.status == CandidateStatus.SYNCED) {
+            call.reject("Synced transactions must be edited in the ledger")
+            return
+        }
+        if (rawDirection == null && (record.parsed.status == TxnStatus.UNKNOWN || record.parsed.status == TxnStatus.PENDING)) {
+            call.reject("direction is required for ambiguous transactions")
+            return
+        }
+        val updatedParsed = applyUserDirection(record.parsed, rawDirection)
+        val updated = record.copy(parsed = updatedParsed, status = CandidateStatus.READY_TO_SYNC)
+        store.upsert(updated, forceUserEdit = rawDirection != null)
         // Dismiss only the notification for this specific transaction from the Android drawer
         if (record.notificationId != null) {
             SmsNotificationHelper.cancelReviewNotificationById(ctx, record.notificationId!!)
@@ -186,6 +257,10 @@ class SmsPlugin : Plugin() {
         val ctx = context
         val store = TransactionStore(ctx)
         val record = store.loadQueue().find { it.id == id } ?: run { call.reject("not found"); return }
+        if (record.status == CandidateStatus.SYNCED) {
+            call.reject("Synced transactions must be edited in the ledger")
+            return
+        }
         val updated = record.copy(status = CandidateStatus.IGNORED, reason = "Rejected by user")
         store.upsert(updated)
         // Dismiss only the notification for this specific transaction from the Android drawer
@@ -233,9 +308,18 @@ class SmsPlugin : Plugin() {
         val date = call.getString("date")?.trim()
         val note = call.getString("note")?.trim()
         val typeName = (call.getString("type") ?: call.getString("typeName") ?: call.getString("category"))?.trim()
+        val rawDirection = call.getString("direction")?.trim()?.uppercase()?.takeIf { it.isNotEmpty() }
+        if (rawDirection != null && rawDirection != "CREDIT" && rawDirection != "DEBIT") {
+            call.reject("direction must be CREDIT or DEBIT")
+            return
+        }
         val ctx = context
         val store = TransactionStore(ctx)
         val record = store.loadQueue().find { it.id == id } ?: run { call.reject("not found"); return }
+        if (record.status == CandidateStatus.SYNCED) {
+            call.reject("Synced transactions must be edited in the ledger")
+            return
+        }
 
         var amountPaise = record.parsed.amountPaise
         if (amount != null) {
@@ -245,20 +329,33 @@ class SmsPlugin : Plugin() {
         }
         if (date != null && !isValidIsoDate(date)) { call.reject("invalid date"); return }
 
-        val updatedParsed = record.parsed.copy(
+        val updatedWithDirection = applyUserDirection(record.parsed, rawDirection)
+        val updatedParsed = updatedWithDirection.copy(
             amountPaise = amountPaise,
             merchant = merchant?.takeIf { it.isNotBlank() } ?: record.parsed.merchant,
             note = note?.takeIf { it.isNotBlank() } ?: record.parsed.note,
             transactionDate = date?.takeIf { it.isNotBlank() } ?: record.parsed.transactionDate,
             categorySuggestion = typeName?.takeIf { it.isNotBlank() } ?: record.parsed.categorySuggestion,
         )
+        val nextTxnStatus = updatedParsed.status
+        val nextCandidateStatus = if (nextTxnStatus == TxnStatus.UNKNOWN || nextTxnStatus == TxnStatus.PENDING) {
+            CandidateStatus.PENDING_REVIEW
+        } else {
+            CandidateStatus.READY_TO_SYNC
+        }
         val updated = record.copy(
             parsed = updatedParsed,
-            status = CandidateStatus.READY_TO_SYNC,
-            reason = "Updated by user",
+            status = nextCandidateStatus,
+            reason = if (nextCandidateStatus == CandidateStatus.PENDING_REVIEW) {
+                "Updated by user · Direction required"
+            } else {
+                "Updated by user"
+            },
         )
         store.upsert(updated, forceUserEdit = true)
-        enqueueSync(ctx)
+        if (nextCandidateStatus == CandidateStatus.READY_TO_SYNC) {
+            enqueueSync(ctx)
+        }
         call.resolve(recordToJson(updated))
     }
 
@@ -436,7 +533,14 @@ class SmsPlugin : Plugin() {
             } catch (e: Exception) {
                 errorMsg = e.message
             } finally {
-                enqueueSync(ctx)
+                val remaining = TransactionStore(ctx).loadQueue().any {
+                    it.status == CandidateStatus.READY_TO_SYNC ||
+                        (it.status == CandidateStatus.FAILED && it.retryCount < 5 &&
+                            it.error?.contains("conflict", ignoreCase = true) != true)
+                }
+                if (remaining) {
+                    enqueueSync(ctx)
+                }
                 val res = JSObject().apply {
                     put("syncStarted", true)
                     put("syncedCount", syncedCount)
@@ -504,7 +608,7 @@ class SmsPlugin : Plugin() {
                 .setConstraints(constraints)
                 .setInitialDelay(1, TimeUnit.SECONDS)
                 .build()
-            workManager.enqueue(request)
+            workManager.enqueueUniqueWork("sms-sync-immediate", androidx.work.ExistingWorkPolicy.KEEP, request)
         } catch (_: Exception) {}
     }
 
@@ -528,7 +632,7 @@ class SmsPlugin : Plugin() {
         obj.put("availableBalancePaise", r.parsed.availableBalancePaise ?: -1L)
         obj.put("bankName", r.parsed.bankName ?: "")
         obj.put("accountSuffix", r.parsed.accountSuffix ?: "")
-        obj.put("direction", if (r.parsed.status == com.moneytrack.app.sms.TxnStatus.CREDIT) "CREDIT" else "DEBIT")
+        obj.put("direction", r.parsed.status.name)
         obj.put("classification", r.parsed.classification.name)
         return obj
     }

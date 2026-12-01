@@ -1,9 +1,12 @@
+import { useReducedMotion } from 'motion/react'
+import { useId } from 'react'
 import {
   Area,
   AreaChart,
   Bar,
   BarChart,
   CartesianGrid,
+  Cell,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -15,9 +18,9 @@ import { formatINR, formatINRCompact } from '@/utils/currency'
 import { formatDateShort, formatMonth } from '@/utils/dates'
 
 const AXIS_COLOR = 'var(--muted-2)'
-const GRID_COLOR = 'var(--border)'
+const GRID_COLOR = 'var(--chart-grid)'
 const ACCENT = 'var(--primary)'
-const ACCENT_SOFT = 'var(--primary-soft)'
+const NEUTRAL_BAR = 'var(--surface-raised)'
 
 interface ChartDatum {
   date: string
@@ -45,10 +48,12 @@ function TrendTooltip({
         : formatDateShort(item.date)
 
   return (
-    <div className="rounded-xl border border-border bg-surface px-3.5 py-2.5 shadow-lg">
-      <p className="text-[11px] font-medium text-muted">{label}</p>
-      <p className="mt-1 font-mono text-base font-semibold tabular-nums text-text">{formatINR(item.total)}</p>
-      <div className="mt-1 flex items-center gap-1.5 text-[11px] font-medium text-muted">
+    <div className="rounded-lg border border-border-strong bg-surface-raised px-3 py-2 shadow-lift">
+      <p className="font-mono text-[11px] text-muted">{label}</p>
+      <p className="mt-1 font-mono text-[15px] font-medium tabular-nums text-text">
+        {formatINR(item.total)}
+      </p>
+      <div className="mt-1 flex items-center gap-1.5 text-[11px] text-muted">
         <span className="h-1.5 w-1.5 rounded-full bg-primary" />
         <span>
           {item.count} {item.count === 1 ? 'transaction' : 'transactions'}
@@ -71,6 +76,8 @@ export function TrendChart({
   height = 280,
   variant = 'area',
 }: TrendChartProps) {
+  const gradId = useId().replace(/:/g, '')
+  const prefersReduced = useReducedMotion()
   const data: ChartDatum[] = (series || []).map((point) => ({
     date: point.date,
     label:
@@ -81,15 +88,21 @@ export function TrendChart({
 
   const maxTotal = Math.max(...data.map((d) => d.total), 0)
   const yDomain: [number, number | string] = maxTotal === 0 ? [0, 50000] : [0, 'auto']
+  const peakIndex = data.reduce(
+    (bestIdx, item, idx, arr) => (item.total > (arr[bestIdx]?.total ?? -1) ? idx : bestIdx),
+    0,
+  )
 
   if (data.length === 0) {
     return (
       <div
         style={{ height }}
-        className="w-full flex flex-col items-center justify-center rounded-2xl border border-dashed border-[var(--border)] p-6 text-center bg-[var(--surface-muted)]/20"
+        className="flex w-full flex-col items-center justify-center rounded-xl border border-dashed border-border bg-bg p-6 text-center"
       >
-        <p className="text-sm font-semibold text-text">No timeline data recorded</p>
-        <p className="text-xs text-muted mt-1">Transactions in this period will automatically plot a spending curve.</p>
+        <p className="text-[14px] font-medium text-text">No timeline data recorded</p>
+        <p className="mt-1 text-[12px] text-muted">
+          Transactions in this period plot automatically here
+        </p>
       </div>
     )
   }
@@ -103,7 +116,7 @@ export function TrendChart({
         axisLine={{ stroke: GRID_COLOR }}
         minTickGap={32}
         interval="preserveStartEnd"
-        tick={{ fill: AXIS_COLOR, fontSize: 11, fontWeight: 500 }}
+        tick={{ fill: AXIS_COLOR, fontSize: 11, fontFamily: 'var(--font-mono)' }}
         dy={8}
       />
       <YAxis
@@ -111,11 +124,11 @@ export function TrendChart({
         axisLine={false}
         domain={yDomain}
         width={56}
-        tick={{ fill: AXIS_COLOR, fontSize: 11, fontWeight: 500 }}
-        tickFormatter={(value: number) => (value === 0 ? '₹0' : formatINRCompact(value))}
+        tick={{ fill: AXIS_COLOR, fontSize: 11, fontFamily: 'var(--font-mono)' }}
+        tickFormatter={(value: number) => (value === 0 ? '0' : formatINRCompact(value))}
       />
       <Tooltip
-        cursor={{ stroke: ACCENT, strokeWidth: 1.5, strokeDasharray: '3 3', fill: ACCENT_SOFT }}
+        cursor={{ stroke: 'var(--border-strong)', strokeWidth: 1, fill: 'rgba(255,255,255,0.03)' }}
         content={<TrendTooltip granularity={granularity} />}
       />
     </>
@@ -124,25 +137,41 @@ export function TrendChart({
   return (
     <div
       style={{ height, minHeight: height }}
-      className="w-full min-w-0 select-none relative"
+      className="relative w-full min-w-0 select-none"
       role="img"
       aria-label="Spending trend chart"
     >
       <ResponsiveContainer width="100%" height="100%" minWidth={100} minHeight={height}>
         {variant === 'bar' ? (
-          <BarChart data={data} margin={{ top: 14, right: 12, left: -4, bottom: 4 }}>
+          <BarChart data={data} margin={{ top: 12, right: 8, left: -4, bottom: 4 }}>
             {commonAxis}
             <Bar
               dataKey="total"
               name="Outflow"
-              fill={ACCENT}
-              radius={[6, 6, 0, 0]}
-              maxBarSize={38}
-              animationDuration={500}
-            />
+              radius={[4, 4, 0, 0]}
+              maxBarSize={32}
+              isAnimationActive={!prefersReduced}
+              animationDuration={320}
+              animationEasing="ease-out"
+            >
+              {data.map((entry, idx) => (
+                <Cell
+                  key={entry.date}
+                  fill={idx === peakIndex && entry.total > 0 ? ACCENT : NEUTRAL_BAR}
+                  stroke={idx === peakIndex && entry.total > 0 ? ACCENT : 'var(--border-strong)'}
+                  strokeWidth={1}
+                />
+              ))}
+            </Bar>
           </BarChart>
         ) : (
-          <AreaChart data={data} margin={{ top: 14, right: 12, left: -4, bottom: 4 }}>
+          <AreaChart data={data} margin={{ top: 12, right: 8, left: -4, bottom: 4 }}>
+            <defs>
+              <linearGradient id={`area-${gradId}`} x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor={ACCENT} stopOpacity={0.18} />
+                <stop offset="100%" stopColor={ACCENT} stopOpacity={0.01} />
+              </linearGradient>
+            </defs>
             {commonAxis}
             <Area
               type="monotone"
@@ -150,10 +179,11 @@ export function TrendChart({
               name="Outflow"
               stroke={ACCENT}
               strokeWidth={2}
-              fill={ACCENT}
-              fillOpacity={0.08}
-              activeDot={{ r: 5, strokeWidth: 2, stroke: 'var(--surface)', fill: ACCENT }}
-              animationDuration={500}
+              fill={`url(#area-${gradId})`}
+              activeDot={{ r: 4, strokeWidth: 2, stroke: 'var(--surface)', fill: ACCENT }}
+              isAnimationActive={!prefersReduced}
+              animationDuration={340}
+              animationEasing="ease-out"
             />
           </AreaChart>
         )}

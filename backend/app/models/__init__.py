@@ -1,4 +1,5 @@
 from app.models.user import User
+from app.models.user_identity import UserExternalIdentity
 from app.models.bank_account import BankAccount
 from app.models.income_type import IncomeType
 from app.models.income import Income
@@ -17,6 +18,7 @@ from app.models.transaction_reversal import TransactionReversal
 
 __all__ = [
     "User",
+    "UserExternalIdentity",
     "BankAccount",
     "IncomeType",
     "Income",

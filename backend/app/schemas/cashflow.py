@@ -22,17 +22,17 @@ class CashFlowSummary(BaseModel):
     recent_expenses: list[ExpenseRead]
     accounts: list[BankAccountRead]
 
-    @computed_field
+    @computed_field  # type: ignore[prop-decorator]
     @property
     def consolidated_balance_paise(self) -> int:
         return self.total_bank_balance_paise
 
-    @computed_field
+    @computed_field  # type: ignore[prop-decorator]
     @property
     def bank_accounts(self) -> list[BankAccountRead]:
         return self.accounts
 
-    @computed_field
+    @computed_field  # type: ignore[prop-decorator]
     @property
     def reconciliation_difference_paise(self) -> int:
         if self.total_reported_balance_paise is None:

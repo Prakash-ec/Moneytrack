@@ -10,6 +10,16 @@ export function parseRupeesToPaise(input: string): number | null {
   return paise
 }
 
+export function parseNonNegativeRupeesToPaise(input: string): number | null {
+  const value = input.trim().replace(/,/g, '')
+  if (!/^\d+(?:\.\d{1,2})?$/.test(value)) return null
+
+  const [wholePart, fractionPart = ''] = value.split('.')
+  const paise = Number(wholePart) * 100 + Number(fractionPart.padEnd(2, '0'))
+  if (!Number.isSafeInteger(paise) || paise < 0 || paise > MAX_AMOUNT_PAISE) return null
+  return paise
+}
+
 export function paiseToAmountInput(paise: number): string {
   const whole = Math.trunc(paise / 100)
   const fraction = Math.abs(paise % 100)

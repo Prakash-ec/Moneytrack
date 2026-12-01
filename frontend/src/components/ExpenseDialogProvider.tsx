@@ -158,7 +158,7 @@ export function ExpenseDialogProvider({ children }: { children: ReactNode }) {
               aria-busy="true"
               aria-label="Opening expense type confirmation"
             >
-              <div className="absolute inset-0 bg-navy/55 backdrop-blur-[2px]" />
+              <div className="absolute inset-0 bg-black/65" />
               <div className="relative w-full rounded-t-3xl border border-line bg-surface p-6 text-center shadow-lift sm:max-w-lg sm:rounded-2xl">
                 <p className="text-sm font-medium text-muted">Preparing expense type…</p>
               </div>
@@ -187,7 +187,7 @@ export function ExpenseDialogProvider({ children }: { children: ReactNode }) {
               aria-busy="true"
               aria-label="Opening expense form"
             >
-              <div className="absolute inset-0 bg-navy/55 backdrop-blur-[2px]" />
+              <div className="absolute inset-0 bg-black/65" />
               <div className="relative w-full rounded-t-3xl border border-line bg-surface p-6 text-center shadow-lift sm:max-w-lg sm:rounded-2xl">
                 <p className="text-sm font-medium text-muted">Opening expense form…</p>
               </div>
